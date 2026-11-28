@@ -1,5 +1,26 @@
 # Changelog
 
+## [3.28.0](https://github.com/Masutayunikon/FanKarr/compare/v3.27.0...v3.28.0) (2026-11-28)
+
+
+### Features
+
+* **docker:** Node 24 pour amd64/arm64, Node 22 conservé pour arm/v7 ([bb4534b](https://github.com/Masutayunikon/FanKarr/commit/bb4534be26c010f6d192500ebfaf8b00e5f9d8a0))
+
+
+### Bug Fixes
+
+* **auth:** bloquer l'accès sans connexion aux routes d'administration via une casse différente ([82ce71d](https://github.com/Masutayunikon/FanKarr/commit/82ce71de8735bf11f93f8ca557dab94e4a367a11))
+* **auth:** figer l'algorithme des jetons de session et uniformiser le temps de réponse de la connexion ([82ce71d](https://github.com/Masutayunikon/FanKarr/commit/82ce71de8735bf11f93f8ca557dab94e4a367a11))
+* **deps:** mettre à jour les dépendances pour corriger 62 vulnérabilités connues ([82ce71d](https://github.com/Masutayunikon/FanKarr/commit/82ce71de8735bf11f93f8ca557dab94e4a367a11))
+* **import:** limiter la purge NFO aux dossiers des séries Fankai suivies ([82ce71d](https://github.com/Masutayunikon/FanKarr/commit/82ce71de8735bf11f93f8ca557dab94e4a367a11))
+* **import:** ne plus supprimer le dossier des téléchargements au retrait d'une série ([82ce71d](https://github.com/Masutayunikon/FanKarr/commit/82ce71de8735bf11f93f8ca557dab94e4a367a11))
+* **import:** refuser le renommage d'un dossier qui n'appartient pas à la série ([82ce71d](https://github.com/Masutayunikon/FanKarr/commit/82ce71de8735bf11f93f8ca557dab94e4a367a11))
+* **nfo:** ignorer le dossier des téléchargements et les dossiers cachés dans le nettoyage des NFO mal placés ([82ce71d](https://github.com/Masutayunikon/FanKarr/commit/82ce71de8735bf11f93f8ca557dab94e4a367a11))
+* **organize:** ne plus traiter le dossier des téléchargements ni les dossiers cachés comme des séries ([82ce71d](https://github.com/Masutayunikon/FanKarr/commit/82ce71de8735bf11f93f8ca557dab94e4a367a11))
+* **server:** ajouter les en-têtes de sécurité HTTP et masquer x-powered-by ([82ce71d](https://github.com/Masutayunikon/FanKarr/commit/82ce71de8735bf11f93f8ca557dab94e4a367a11))
+* **users:** valider le rôle et protéger le dernier administrateur ([82ce71d](https://github.com/Masutayunikon/FanKarr/commit/82ce71de8735bf11f93f8ca557dab94e4a367a11))
+
 ## [3.27.0](https://github.com/Masutayunikon/FanKarr/compare/v3.26.0...v3.27.0) (2026-11-18)
 
 
