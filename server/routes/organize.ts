@@ -1,5 +1,5 @@
 import { Router } from 'express'
-import { requireAuth } from '../auth.js'
+import { requireAdmin } from '../auth.js'
 import { logger } from '../logger.js'
 import { organizeTorrent, migrateOrganizedEpisodeIds } from '../organize.js'
 import { loadCatalog } from '../lib/serie-helpers.js'
@@ -12,7 +12,7 @@ import path from 'path'
 
 const router = Router()
 
-router.post('/organize/migrate-ids', requireAuth, async (_req, res) => {
+router.post('/organize/migrate-ids', requireAdmin, async (_req, res) => {
     try {
         const seriesData    = await loadCatalog()
         const organizedPath = path.join(DATA_DIR, 'organized.json')
@@ -24,21 +24,21 @@ router.post('/organize/migrate-ids', requireAuth, async (_req, res) => {
     }
 })
 
-router.get('/organize/recent', requireAuth, (_req, res) => {
+router.get('/organize/recent', requireAdmin, (_req, res) => {
     res.json(recentOrganized.slice(0, 20))
 })
 
-router.get('/organize/schedule', requireAuth, (_req, res) => {
+router.get('/organize/schedule', requireAdmin, (_req, res) => {
     res.json({ autoImport: readSettings().autoImport, intervalMs: AUTO_IMPORT_INTERVAL_MS, ...autoImportSchedule })
 })
 
-router.post('/organize/recent/clear', requireAuth, (_req, res) => {
+router.post('/organize/recent/clear', requireAdmin, (_req, res) => {
     clearNotifs()
     logger.info('api', 'Historique des imports effacé')
     res.json({ ok: true })
 })
 
-router.post('/organize', requireAuth, async (req, res) => {
+router.post('/organize', requireAdmin, async (req, res) => {
     const { hash, name, save_path } = req.body
     if (!hash || !name || !save_path) { res.status(400).json({ error: 'Hash, nom et dossier du torrent requis' }); return }
     try {

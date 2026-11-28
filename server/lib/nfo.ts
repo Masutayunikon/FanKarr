@@ -5,6 +5,7 @@ import { readSettings } from '../settings.js'
 import { logger } from '../logger.js'
 import { getGitlabTitle, localizeNfoPath } from '../gitlab-map.js'
 import { loadEnrichedSeriesData, loadOrganized } from './github-cache.js'
+import { libraryLayout, isExcludedDir } from './media-paths.js'
 
 export const GITLAB_API_NFO = 'https://gitlab.com/api/v4/projects/ElPouki%2Ffankai_pack/repository'
 export const GITLAB_RAW_NFO = 'https://gitlab.com/ElPouki/fankai_pack/-/raw/main/pack'
@@ -128,7 +129,9 @@ export function findMisplacedNfo(): MisplacedNfoFolder[] {
     if (!englishDirectory || !mediaPath?.trim() || !fs.existsSync(mediaPath)) return []
     const result: MisplacedNfoFolder[] = []
     let series: fs.Dirent[] = []
-    try { series = fs.readdirSync(mediaPath, { withFileTypes: true }).filter(e => e.isDirectory()) } catch { return [] }
+    // Dossier des téléchargements et dossiers cachés ignorés
+    const layout = libraryLayout([], mediaPath)
+    try { series = fs.readdirSync(mediaPath, { withFileTypes: true }).filter(e => e.isDirectory() && !isExcludedDir(path.join(mediaPath, e.name), layout)) } catch { return [] }
     for (const serie of series) {
         let subs: fs.Dirent[] = []
         try { subs = fs.readdirSync(path.join(mediaPath, serie.name), { withFileTypes: true }).filter(e => e.isDirectory()) } catch { continue }

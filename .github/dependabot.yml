@@ -1,0 +1,54 @@
+# Mises à jour automatiques des dépendances : Dependabot ouvre une PR par groupe, validée par le workflow CI.
+# Préfixes conventionnels pour release-please : « fix(deps) » (prod) déclenche une version corrective,
+# « chore(deps) » (dev, actions, Docker) n'en déclenche pas.
+version: 2
+updates:
+  - package-ecosystem: npm   # gère aussi pnpm-lock.yaml
+    directory: /
+    schedule:
+      interval: weekly
+      day: monday
+      time: "06:00"
+      timezone: Europe/Paris
+    open-pull-requests-limit: 10
+    commit-message:
+      prefix: fix
+      prefix-development: chore
+      include: scope
+    groups:
+      # Mineures et correctifs regroupés en une seule PR ; les majeures arrivent une par une
+      prod-minor-patch:
+        dependency-type: production
+        update-types: [minor, patch]
+      dev-minor-patch:
+        dependency-type: development
+        update-types: [minor, patch]
+
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+      day: monday
+      time: "06:00"
+      timezone: Europe/Paris
+    commit-message:
+      prefix: chore
+      include: scope
+    groups:
+      actions:
+        patterns: ["*"]
+
+  - package-ecosystem: docker
+    directory: /
+    schedule:
+      interval: weekly
+      day: monday
+      time: "06:00"
+      timezone: Europe/Paris
+    commit-message:
+      prefix: chore
+      include: scope
+    ignore:
+      # Node reste sur la LTS 22 : la montée de version majeure se fait à la main
+      - dependency-name: node
+        update-types: [version-update:semver-major]

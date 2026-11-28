@@ -1,17 +1,17 @@
 import { Router } from 'express'
-import { requireAuth, requireAdmin } from '../auth.js'
+import { requireAdmin } from '../auth.js'
 import { logger }      from '../logger.js'
 import { loadSynced, setSync, setSyncBulk, isSynced, runRssSync, reconcileSynced } from '../lib/rss-sync.js'
 import { loadCatalogStatus } from '../lib/serie-helpers.js'
 
 const router = Router()
 
-router.get('/rss-sync', requireAuth, (_req, res) => {
+router.get('/rss-sync', requireAdmin, (_req, res) => {
     res.json(Object.values(loadSynced()))
 })
 
 // Routes fixes à déclarer avant /:id
-router.post('/rss-sync/run', requireAuth, async (_req, res) => {
+router.post('/rss-sync/run', requireAdmin, async (_req, res) => {
     try {
         const result = await runRssSync()
         res.json({ ok: true, ...result })
@@ -37,12 +37,12 @@ router.post('/rss-sync/bulk', requireAdmin, (req, res) => {
     res.json({ ok: true, changed, total: Object.keys(map).length })
 })
 
-router.get('/rss-sync/:id', requireAuth, (req, res) => {
+router.get('/rss-sync/:id', requireAdmin, (req, res) => {
     const serieId = Number(req.params.id)
     res.json({ synced: isSynced(serieId) })
 })
 
-router.post('/rss-sync/:id', requireAuth, (req, res) => {
+router.post('/rss-sync/:id', requireAdmin, (req, res) => {
     const serieId   = Number(req.params.id)
     const serieName = String(req.body.serieName ?? '')
     if (!serieId || !serieName) { res.status(400).json({ error: 'Série manquante' }); return }
@@ -51,7 +51,7 @@ router.post('/rss-sync/:id', requireAuth, (req, res) => {
     res.json({ synced: true, total: Object.keys(map).length })
 })
 
-router.delete('/rss-sync/:id', requireAuth, (req, res) => {
+router.delete('/rss-sync/:id', requireAdmin, (req, res) => {
     const serieId = Number(req.params.id)
     const map     = setSync(serieId, '', false)
     logger.info('rss-sync', `Surveillance désactivée pour la série ${serieId}`)

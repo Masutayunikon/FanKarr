@@ -6,6 +6,7 @@ import { logger } from './logger.js'
 import { readSettings } from './settings.js'
 import { readOrganized, writeOrganized, updateOrganized, retargetEntries, type Organized } from './lib/organized-store.js'
 import { loadTorrentSeries } from './lib/torrent-series.js'
+import { libraryLayout, isExcludedPath, walkLibrary } from './lib/media-paths.js'
 
 export let workerRunning = false
 const _prevStates = new Map<string, string>()
@@ -165,6 +166,20 @@ export async function scanMediaPath(
     const presentFiles = new Set<string>()
     let noMatch = 0
 
+    // Téléchargements et dossiers cachés : jamais analysés. Les entrées qui y pointent (créées par
+    // d'anciennes versions) sont retirées ; l'analyse retrouve ensuite le vrai fichier importé.
+    const layout = libraryLayout(seriesData, mediaPath)
+    let excluded = 0
+    for (const [hash, episodes] of Object.entries(organized)) {
+        for (const [episodeId, entry] of Object.entries(episodes)) {
+            if (!entry?.dest_path || !isExcludedPath(entry.dest_path, layout)) continue
+            delete episodes[episodeId]
+            excluded++
+            logger.info('organize', `Analyse : entrée de l'épisode ${episodeId} retirée, « ${entry.dest_path} » est dans le dossier des téléchargements ou un dossier caché`)
+        }
+        if (Object.keys(episodes).length === 0) delete organized[hash]
+    }
+
     const trackedByPath = new Map<string, string[]>()
     for (const [hash, episodes] of Object.entries(organized)) {
         for (const [episodeId, entry] of Object.entries(episodes)) {
@@ -175,70 +190,59 @@ export async function scanMediaPath(
         }
     }
 
-    function walk(dir: string) {
-        let entries: fs.Dirent[]
-        try { entries = fs.readdirSync(dir, { withFileTypes: true }) }
-        catch { return }
-        for (const entry of entries) {
-            const full = path.join(dir, entry.name)
-            if (entry.isDirectory()) {
-                walk(full)
-            } else if (entry.isFile() && /\.(mkv|mp4|avi|m4v|mov|wmv)$/i.test(entry.name)) {
-                result.found++
+    walkLibrary(mediaPath, layout, (full, name) => {
+        if (!/\.(mkv|mp4|avi|m4v|mov|wmv)$/i.test(name)) return
+        result.found++
 
-                // Fichier déjà suivi (sous n'importe quel hash) : ne pas créer d'entrée en double
-                const tracked = trackedByPath.get(full)
-                if (tracked) {
-                    for (const key of tracked) presentFiles.add(key)
-                    continue
+        // Fichier déjà suivi (sous n'importe quel hash) : ne pas créer d'entrée en double
+        const tracked = trackedByPath.get(full)
+        if (tracked) {
+            for (const key of tracked) presentFiles.add(key)
+            return
+        }
+
+        const nameWithoutExt = name.replace(/\.[^.]+$/, '')
+        let match = filenameIndex.get(nameWithoutExt)
+
+        // À défaut, un nom de l'index qui préfixe le fichier (ex. "X.S01E01.MULTI.1080p" pour "X.S01E01.MULTI.1080p.x264-FANKAI")
+        if (!match) {
+            const lower = nameWithoutExt.toLowerCase()
+            for (const [key, val] of filenameIndex.entries()) {
+                if (lower.startsWith(key.toLowerCase() + '.') || lower === key.toLowerCase()) {
+                    match = val
+                    break
                 }
-
-                const nameWithoutExt = entry.name.replace(/\.[^.]+$/, '')
-                let match = filenameIndex.get(nameWithoutExt)
-
-                // À défaut, un nom de l'index qui préfixe le fichier (ex. "X.S01E01.MULTI.1080p" pour "X.S01E01.MULTI.1080p.x264-FANKAI")
-                if (!match) {
-                    const lower = nameWithoutExt.toLowerCase()
-                    for (const [key, val] of filenameIndex.entries()) {
-                        if (lower.startsWith(key.toLowerCase() + '.') || lower === key.toLowerCase()) {
-                            match = val
-                            break
-                        }
-                    }
-                }
-
-                if (!match) {
-                    noMatch++
-                    const prefix    = nameWithoutExt.slice(0, 20).toLowerCase()
-                    const close     = [...filenameIndex.keys()].filter(k => k.toLowerCase().startsWith(prefix)).slice(0, 3)
-                    const closeStr  = close.length > 0 ? ` (candidats : ${close.map(c => `« ${c} »`).join(', ')})` : ' (aucun candidat proche)'
-                    logger.warn('organize', `Analyse : aucune correspondance pour « ${nameWithoutExt} »${closeStr}`)
-                    continue
-                }
-
-                const { hashes, srcFilename, episodeId, season, episode } = match
-                const hash = hashes.find(h => organized[h]?.[String(episodeId)]) ?? hashes[0]
-                presentFiles.add(`${hash}:${episodeId}`)
-
-                if (organized[hash]?.[String(episodeId)]) continue
-
-                if (!organized[hash]) organized[hash] = {}
-                organized[hash][String(episodeId)] = {
-                    at           : new Date().toISOString(),
-                    season,
-                    episode,
-                    episode_id   : episodeId,
-                    src_filename : srcFilename,
-                    dest_filename: entry.name,
-                    dest_path    : full,
-                }
-                result.added++
-                logger.debug('organize', `Analyse : « ${entry.name} » associé à l'épisode ${episodeId} (S${season}E${episode})`)
             }
         }
-    }
 
-    walk(mediaPath)
+        if (!match) {
+            noMatch++
+            const prefix    = nameWithoutExt.slice(0, 20).toLowerCase()
+            const close     = [...filenameIndex.keys()].filter(k => k.toLowerCase().startsWith(prefix)).slice(0, 3)
+            const closeStr  = close.length > 0 ? ` (candidats : ${close.map(c => `« ${c} »`).join(', ')})` : ' (aucun candidat proche)'
+            logger.warn('organize', `Analyse : aucune correspondance pour « ${nameWithoutExt} »${closeStr}`)
+            return
+        }
+
+        const { hashes, srcFilename, episodeId, season, episode } = match
+        const hash = hashes.find(h => organized[h]?.[String(episodeId)]) ?? hashes[0]
+        presentFiles.add(`${hash}:${episodeId}`)
+
+        if (organized[hash]?.[String(episodeId)]) return
+
+        if (!organized[hash]) organized[hash] = {}
+        organized[hash][String(episodeId)] = {
+            at           : new Date().toISOString(),
+            season,
+            episode,
+            episode_id   : episodeId,
+            src_filename : srcFilename,
+            dest_filename: name,
+            dest_path    : full,
+        }
+        result.added++
+        logger.debug('organize', `Analyse : « ${name} » associé à l'épisode ${episodeId} (S${season}E${episode})`)
+    })
 
     const mediaEmpty = result.found === 0 && Object.keys(organized).length > 0
     if (mediaEmpty) logger.warn('organize', `Analyse : aucun fichier trouvé dans ${mediaPath}, entrées existantes conservées`)
@@ -276,12 +280,12 @@ export async function scanMediaPath(
         }
     }
 
-    if (result.added > 0 || removed > 0 || autoRemoved > 0) {
+    if (result.added > 0 || removed > 0 || autoRemoved > 0 || excluded > 0) {
         writeOrganized(organized, organizedPath)
     }
 
     lastScan = { at: new Date().toISOString(), ...result }
-    logger.info('organize', `Analyse terminée : ${result.found} fichier(s), ${result.added} ajouté(s), ${removed} entrée(s) obsolète(s) retirée(s) du suivi${autoRemoved > 0 ? `, ${autoRemoved} retirée(s) (fichier manquant)` : ''}${noMatch > 0 ? `, ${noMatch} sans correspondance` : ''}`)
+    logger.info('organize', `Analyse terminée : ${result.found} fichier(s), ${result.added} ajouté(s), ${removed} entrée(s) obsolète(s) retirée(s) du suivi${autoRemoved > 0 ? `, ${autoRemoved} retirée(s) (fichier manquant)` : ''}${excluded > 0 ? `, ${excluded} retirée(s) (dossier des téléchargements ou caché)` : ''}${noMatch > 0 ? `, ${noMatch} sans correspondance` : ''}`)
 
     return result
 }

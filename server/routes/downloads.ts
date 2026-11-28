@@ -1,7 +1,7 @@
 import { Router } from 'express'
 import path from 'path'
 import fs from 'fs'
-import { requireAuth } from '../auth.js'
+import { requireAdmin } from '../auth.js'
 import { logger } from '../logger.js'
 import { DATA_DIR } from '../config.js'
 import { readSettings } from '../settings.js'
@@ -13,7 +13,7 @@ import { loadTorrentSeries } from '../lib/torrent-series.js'
 
 const router = Router()
 
-router.post('/download', requireAuth, async (req, res) => {
+router.post('/download', requireAdmin, async (req, res) => {
     // Préférer le fichier .torrent au magnet : métadonnées immédiates, pas de dépendance DHT/trackers
     const torrent_url: string | null = req.body.torrent_url ?? null
     const magnet     : string | null = req.body.magnet      ?? null
@@ -28,7 +28,7 @@ router.post('/download', requireAuth, async (req, res) => {
     res.status(results.every((r: any) => r.ok) ? 200 : 207).json({ results })
 })
 
-router.delete('/torrent/:hash', requireAuth, async (req, res) => {
+router.delete('/torrent/:hash', requireAdmin, async (req, res) => {
     const hash        = String(req.params.hash)
     const deleteFiles = req.query.deleteFiles === 'true'
     if (!hash) { res.status(400).json({ error: 'Hash du torrent requis' }); return }
@@ -41,7 +41,7 @@ router.delete('/torrent/:hash', requireAuth, async (req, res) => {
     }
 })
 
-router.get('/downloads', requireAuth, async (_req, res) => {
+router.get('/downloads', requireAdmin, async (_req, res) => {
     try {
         const { category } = readSettings()
         const infohashMap = await readInfohashMap()

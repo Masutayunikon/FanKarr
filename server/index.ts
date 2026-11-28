@@ -28,6 +28,7 @@ import { readRequests, completeRequest } from './requests.js'
 import { checkNfoUpdates } from './lib/nfo.js'
 import { runJellyfinImport } from './routes/jellyfin.js'
 import cors from 'cors';
+import { isAdminPath } from './lib/admin-paths.js'
 
 import usersRouter         from './routes/users.js'
 import invitesRouter       from './routes/invites.js'
@@ -69,6 +70,16 @@ if (BASE_PATH) {
         next()
     })
 }
+
+app.disable('x-powered-by')
+app.use((_req, res, next) => {
+    res.set({
+        'X-Content-Type-Options': 'nosniff',
+        'X-Frame-Options'       : 'SAMEORIGIN',
+        'Referrer-Policy'       : 'same-origin',
+    })
+    next()
+})
 
 app.use(express.json())
 app.use(cookieParser())
@@ -114,17 +125,9 @@ app.post('/api/auth/tour-seen',        requireAuth,  authTourSeen)
 app.use('/api', publicApiRouter)
 
 // ── Garde admin par préfixe ───────────────────────────────────
-// requireAdmin sur app.use('/api') bloquerait tous les utilisateurs
-const ADMIN_PREFIXES = [
-    '/users', '/jellyfin', '/settings', '/torrent-clients',
-    '/downloads', '/download', '/organize', '/import',
-    '/system', '/nfo-updates', '/plex', '/rss-sync',
-    '/torrent', '/manual-import', '/organized', '/organized-summary', '/organized-folders',
-    '/rename-episode', '/rename-all', '/purge-nfo',
-    '/logs', '/browse', '/browse-files', '/update', '/scan', '/debug',
-]
+// requireAdmin sur app.use('/api') bloquerait tous les utilisateurs ; chaque route admin le déclare aussi
 app.use('/api', (req, res, next) => {
-    if (ADMIN_PREFIXES.some(p => req.path === p || req.path.startsWith(p + '/'))) {
+    if (isAdminPath(req.path)) {
         return requireAdmin(req, res, next)
     }
     next()

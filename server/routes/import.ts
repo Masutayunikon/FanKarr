@@ -1,7 +1,7 @@
 import { Router } from 'express'
 import path from 'path'
 import fs from 'fs'
-import { requireAuth, requireAdmin } from '../auth.js'
+import { requireAdmin } from '../auth.js'
 import { logger } from '../logger.js'
 import { readSettings } from '../settings.js'
 import { getGitlabTitle } from '../gitlab-map.js'
@@ -13,6 +13,7 @@ import { GITLAB_API_NFO, GITLAB_RAW_NFO } from '../lib/nfo.js'
 import { dispatchRemove } from '../torrent-clients/index.js'
 import { readRequests, deleteRequest } from '../requests.js'
 import { readOrganized, writeOrganized, updateOrganized, retargetEntries, type Organized } from '../lib/organized-store.js'
+import { libraryLayout, isManagedSerieFolder, walkLibrary, type LibraryLayout } from '../lib/media-paths.js'
 
 const router = Router()
 
@@ -59,38 +60,45 @@ async function apiOnlyEpisodes(orphans: ReturnType<typeof findOrphans>, catalog:
     }
 }
 
-// Dossiers série (enfants directs de la médiathèque) contenant les fichiers suivis d'une série
-function serieFolders(sd: any, organized: Organized, mediaPath: string, exclude = new Set<string>()): Map<string, number> {
+const VIDEO_RE = /\.(mkv|mp4|avi|m4v|mov|wmv)$/i
+
+// Fichiers suivis pour une série, tous hashes confondus
+function serieTrackedPaths(sd: any, organized: Organized): Set<string> {
     const ids = new Set<string>()
     for (const season of sd.seasons ?? [])
         for (const ep of season.episodes ?? []) ids.add(String(ep.id))
+    const paths = new Set<string>()
+    for (const eps of Object.values(organized))
+        for (const [episodeId, entry] of Object.entries(eps))
+            if (ids.has(episodeId) && entry?.dest_path) paths.add(entry.dest_path)
+    return paths
+}
+
+// Dossiers série (enfants directs de la médiathèque) contenant les fichiers suivis d'une série.
+// Le dossier des téléchargements et les dossiers cachés ne sont jamais des dossiers série.
+function serieFolders(sd: any, organized: Organized, layout: LibraryLayout, exclude = new Set<string>()): Map<string, number> {
     const folders = new Map<string, number>()
+    const { mediaPath } = layout
     if (!mediaPath) return folders
-    for (const eps of Object.values(organized)) {
-        for (const [episodeId, entry] of Object.entries(eps)) {
-            if (!ids.has(episodeId) || !entry?.dest_path) continue
-            const parts = path.relative(mediaPath, entry.dest_path).split(path.sep)
-            if (parts.length < 2 || parts[0] === '..' || path.isAbsolute(parts[0])) continue
-            const folder = path.join(mediaPath, parts[0])
-            if (exclude.has(folder)) continue
-            folders.set(folder, (folders.get(folder) ?? 0) + 1)
-        }
+    for (const file of serieTrackedPaths(sd, organized)) {
+        const parts = path.relative(mediaPath, file).split(path.sep)
+        if (parts.length < 2 || parts[0] === '..' || path.isAbsolute(parts[0])) continue
+        const folder = path.join(mediaPath, parts[0])
+        if (exclude.has(folder) || !isManagedSerieFolder(folder, layout)) continue
+        folders.set(folder, (folders.get(folder) ?? 0) + 1)
     }
     return folders
 }
 
-function otherSerieFolders(catalog: any[], serieId: number, mediaPath: string): Set<string> {
-    return new Set(catalog.filter(sd => sd.id !== serieId).map(sd => path.join(mediaPath, serieFolderName(sd.title ?? sd.show_title ?? ''))))
+// Vidéos d'un dossier absentes de « tracked » (autre série, fichier ajouté à la main…)
+function foreignVideos(dir: string, layout: LibraryLayout, tracked: Set<string>): string[] {
+    const foreign: string[] = []
+    walkLibrary(dir, layout, full => { if (VIDEO_RE.test(full) && !tracked.has(full)) foreign.push(full) })
+    return foreign
 }
 
-function listFiles(dir: string): string[] {
-    const files: string[] = []
-    for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
-        const full = path.join(dir, entry.name)
-        if (entry.isDirectory()) files.push(...listFiles(full))
-        else files.push(full)
-    }
-    return files
+function otherSerieFolders(catalog: any[], serieId: number, mediaPath: string): Set<string> {
+    return new Set(catalog.filter(sd => sd.id !== serieId).map(sd => path.join(mediaPath, serieFolderName(sd.title ?? sd.show_title ?? ''))))
 }
 
 function removeEmptyDirs(dir: string): void {
@@ -100,7 +108,7 @@ function removeEmptyDirs(dir: string): void {
 }
 
 // ── Import manuel ──────────────────────────────────────────────
-router.post('/manual-import', requireAuth, async (req, res) => {
+router.post('/manual-import', requireAdmin, async (req, res) => {
     const { serie_id, items } = req.body
     if (!serie_id || !Array.isArray(items) || items.length === 0) {
         res.status(400).json({ error: 'Série ou fichiers à importer manquants' }); return
@@ -251,7 +259,7 @@ router.post('/manual-import', requireAuth, async (req, res) => {
 })
 
 // ── Épisodes importés d'une série ──────────────────────────────
-router.get('/organized/:serieId', requireAuth, async (req, res) => {
+router.get('/organized/:serieId', requireAdmin, async (req, res) => {
     const serieId = Number(req.params.serieId)
     try {
         const sd = await resolveSerieData(serieId)
@@ -289,7 +297,7 @@ router.get('/organized/:serieId', requireAuth, async (req, res) => {
 })
 
 // ── Renommage d'un épisode ─────────────────────────────────────
-router.post('/rename-episode', requireAuth, async (req, res) => {
+router.post('/rename-episode', requireAdmin, async (req, res) => {
     const { serie_id, episode_id, torrent_hash } = req.body
     if (!serie_id || !episode_id) { res.status(400).json({ error: 'Série ou épisode manquant' }); return }
     const { nfoSupport } = readSettings()
@@ -336,7 +344,7 @@ router.post('/rename-episode', requireAuth, async (req, res) => {
 })
 
 // ── Retrait d'une série ────────────────────────────────────────
-router.delete('/organized/:serieId', requireAuth, async (req, res) => {
+router.delete('/organized/:serieId', requireAdmin, async (req, res) => {
     const serieId    = String(req.params.serieId)
     const deleteFile = req.query.deleteFile === 'true'
     const sd = await resolveSerieData(Number(serieId), 'Retrait de la série')
@@ -351,15 +359,14 @@ router.delete('/organized/:serieId', requireAuth, async (req, res) => {
     let removed = 0
     const errors: string[] = []
     const emptyHashes: string[] = []
-    let serieFolder: string | null = null
+    // Dossiers supprimés : uniquement des dossiers série gérés par FanKarr, jamais les téléchargements
+    const catalog = deleteFile ? await loadCatalog().catch(() => []) : []
+    const layout  = libraryLayout(catalog)
+    const folders = deleteFile ? [...serieFolders(sd, organized, layout, otherSerieFolders(catalog, sd.id, layout.mediaPath)).keys()] : []
     for (const [hash, episodes] of Object.entries(organized)) {
         for (const epId of Object.keys(episodes)) {
             if (!episodeIds.has(epId)) continue
             const entry = episodes[epId]
-            if (!serieFolder && entry) {
-                const dir = entry.dest_dir ?? path.dirname(entry.dest_path)
-                serieFolder = path.dirname(dir)
-            }
             if (deleteFile && entry?.dest_path && fs.existsSync(entry.dest_path)) {
                 try { fs.unlinkSync(entry.dest_path) } catch { errors.push(entry.dest_path) }
             }
@@ -374,12 +381,20 @@ router.delete('/organized/:serieId', requireAuth, async (req, res) => {
             if (hash === 'manual') continue
             dispatchRemove(hash, false).catch(err => logger.warn('api', `Impossible de retirer le torrent ${hash.slice(0, 8)}… du client : ${err instanceof Error ? err.message : err}`))
         }
-        if (serieFolder && fs.existsSync(serieFolder)) {
+        for (const folder of folders) {
+            if (!fs.existsSync(folder)) continue
             try {
-                fs.rmSync(serieFolder, { recursive: true, force: true })
-                logger.info('api', `Dossier de la série supprimé : ${serieFolder}`)
+                // Il reste des vidéos non suivies (autre série, fichier ajouté à la main) : seuls les dossiers vides partent
+                const foreign = foreignVideos(folder, layout, new Set())
+                if (foreign.length > 0) {
+                    removeEmptyDirs(folder)
+                    logger.warn('api', `Dossier « ${folder} » conservé : ${foreign.length} vidéo(s) non suivie(s) pour cette série`)
+                    continue
+                }
+                fs.rmSync(folder, { recursive: true, force: true })
+                logger.info('api', `Dossier de la série supprimé : ${folder}`)
             } catch (err) {
-                logger.warn('api', `Impossible de supprimer le dossier de la série « ${serieFolder} » :${err instanceof Error ? err.message : err}`)
+                logger.warn('api', `Impossible de supprimer le dossier de la série « ${folder} » :${err instanceof Error ? err.message : err}`)
             }
         }
     }
@@ -395,7 +410,7 @@ router.delete('/organized/:serieId', requireAuth, async (req, res) => {
 })
 
 // ── Retrait d'une saison ───────────────────────────────────────
-router.delete('/organized/:serieId/seasons/:seasonId', requireAuth, async (req, res) => {
+router.delete('/organized/:serieId/seasons/:seasonId', requireAdmin, async (req, res) => {
     const serieId    = String(req.params.serieId)
     const seasonId   = Number(req.params.seasonId)
     const deleteFile = req.query.deleteFile === 'true'
@@ -434,7 +449,7 @@ router.delete('/organized/:serieId/seasons/:seasonId', requireAuth, async (req, 
 })
 
 // ── Retrait d'un épisode ───────────────────────────────────────
-router.delete('/organized/:serieId/:episodeId', requireAuth, async (req, res) => {
+router.delete('/organized/:serieId/:episodeId', requireAdmin, async (req, res) => {
     const episodeId  = String(req.params.episodeId)
     const deleteFile = req.query.deleteFile === 'true'
     let organized: Organized
@@ -479,7 +494,7 @@ router.delete('/organized/:serieId/:episodeId', requireAuth, async (req, res) =>
 })
 
 // ── Récapitulatif des imports ──────────────────────────────────
-router.get('/organized-summary', requireAuth, async (_req, res) => {
+router.get('/organized-summary', requireAdmin, async (_req, res) => {
     try {
         const { nfoSupport } = readSettings()
         const { series: seriesData, complete } = await loadCatalogStatus()
@@ -567,10 +582,11 @@ router.get('/organized-folders', requireAdmin, async (_req, res) => {
     try {
         const result: { serie_id: number; serie_title: string; expected: string; current: string[] }[] = []
         const catalog = await loadCatalog()
+        const layout  = libraryLayout(catalog, mediaPath)
         for (const sd of catalog) {
             const title    = sd.title ?? sd.show_title ?? ''
             const expected = path.join(mediaPath, serieFolderName(title))
-            const stale    = [...serieFolders(sd, organized, mediaPath, otherSerieFolders(catalog, sd.id, mediaPath)).keys()].filter(f => f !== expected && fs.existsSync(f))
+            const stale    = [...serieFolders(sd, organized, layout, otherSerieFolders(catalog, sd.id, mediaPath)).keys()].filter(f => f !== expected && fs.existsSync(f))
             if (stale.length > 0) result.push({ serie_id: sd.id, serie_title: title, expected, current: stale })
         }
         res.json(result)
@@ -580,7 +596,7 @@ router.get('/organized-folders', requireAdmin, async (_req, res) => {
     }
 })
 
-router.get('/organized/:serieId/folder', requireAuth, async (req, res) => {
+router.get('/organized/:serieId/folder', requireAdmin, async (req, res) => {
     const serieId = Number(req.params.serieId)
     const sd = await resolveSerieData(serieId)
     if (!sd) { res.status(404).json({ error: serieNotFound(serieId) }); return }
@@ -589,8 +605,9 @@ router.get('/organized/:serieId/folder', requireAuth, async (req, res) => {
     try { organized = readOrganized() }
     catch (err) { res.status(500).json({ error: err instanceof Error ? err.message : ORGANIZED_UNREADABLE }); return }
     const expected = path.join(mediaPath, serieFolderName(sd.title ?? sd.show_title ?? ''))
-    const others   = otherSerieFolders(await loadCatalog().catch(() => []), serieId, mediaPath)
-    const current  = [...serieFolders(sd, organized, mediaPath, others)].map(([folder, entries]) => ({ path: folder, entries, exists: fs.existsSync(folder) }))
+    const catalog  = await loadCatalog().catch(() => [])
+    const others   = otherSerieFolders(catalog, serieId, mediaPath)
+    const current  = [...serieFolders(sd, organized, libraryLayout(catalog, mediaPath), others)].map(([folder, entries]) => ({ path: folder, entries, exists: fs.existsSync(folder) }))
     res.json({ expected, current, needs_rename: current.some(f => f.exists && f.path !== expected) })
 })
 
@@ -606,14 +623,26 @@ router.post('/organized/:serieId/folder', requireAdmin, async (req, res) => {
     let catalog: any[]
     try { catalog = await loadCatalog() }
     catch (err) { res.status(503).json({ error: `Catalogue indisponible : ${err instanceof Error ? err.message : err}` }); return }
+    const layout   = libraryLayout(catalog, mediaPath)
     const expected = path.join(mediaPath, serieFolderName(sd.title ?? sd.show_title ?? ''))
-    const sources  = [...serieFolders(sd, organized, mediaPath, otherSerieFolders(catalog, serieId, mediaPath)).keys()].filter(f => f !== expected && fs.existsSync(f))
+    if (!isManagedSerieFolder(expected, layout)) {
+        res.status(400).json({ error: `« ${path.basename(expected)} » ne peut pas servir de dossier de série (dossier des téléchargements ou dossier caché)` }); return
+    }
+    const sources  = [...serieFolders(sd, organized, layout, otherSerieFolders(catalog, serieId, mediaPath)).keys()].filter(f => f !== expected && fs.existsSync(f))
     if (sources.length === 0) { res.json({ ok: true, moved: 0, updated: 0 }); return }
+
+    // Un dossier qui contient des vidéos d'autres séries n'appartient pas à cette série : on n'y touche pas
+    const tracked = serieTrackedPaths(sd, organized)
+    const foreign = sources.flatMap(src => foreignVideos(src, layout, tracked))
+    if (foreign.length > 0) {
+        logger.warn('api', `Renommage du dossier de la série ${serieId} refusé : ${foreign.length} vidéo(s) non suivie(s) dans « ${sources.map(s => path.basename(s)).join(' », « ')} »`)
+        res.status(409).json({ error: `Renommage annulé : ${foreign.length} vidéo(s) de ce dossier n'appartiennent pas à la série. Déplacez-les ou importez-les d'abord.`, conflicts: foreign.slice(0, 10) }); return
+    }
 
     // Tout le contenu (vidéos, NFO, images…) est fusionné dans le dossier attendu, sans jamais écraser
     const moves = new Map<string, string>()
     for (const src of sources)
-        for (const file of listFiles(src)) moves.set(file, path.join(expected, path.relative(src, file)))
+        walkLibrary(src, layout, file => { moves.set(file, path.join(expected, path.relative(src, file))) })
     const targets   = [...moves.values()]
     const conflicts = targets.filter((to, i) => fs.existsSync(to) || targets.indexOf(to) !== i)
     if (conflicts.length > 0) {
@@ -704,40 +733,45 @@ router.post('/rename-all', requireAdmin, async (req, res) => {
 })
 
 // ── Purge des NFO et images ───────────────────────────────────
-router.post('/purge-nfo', requireAuth, (req, res) => {
+// Limitée aux dossiers des séries Fankai suivies : les autres séries de la médiathèque (Sonarr…) ne sont pas touchées
+router.post('/purge-nfo', requireAdmin, async (_req, res) => {
     const { mediaPath } = readSettings()
     if (!mediaPath || !fs.existsSync(mediaPath)) {
         res.status(400).json({ error: 'Chemin de la médiathèque non configuré ou introuvable' }); return
     }
+    let organized: Organized
+    try { organized = readOrganized() }
+    catch (err) { res.status(500).json({ error: err instanceof Error ? err.message : ORGANIZED_UNREADABLE }); return }
+    let catalog: any[]
+    try { catalog = await loadCatalog() }
+    catch (err) { res.status(503).json({ error: `Catalogue indisponible : ${err instanceof Error ? err.message : err}` }); return }
+
+    const layout  = libraryLayout(catalog, mediaPath)
+    const folders = new Set<string>()
+    for (const sd of catalog)
+        for (const folder of serieFolders(sd, organized, layout).keys())
+            if (fs.existsSync(folder)) folders.add(folder)
 
     const NFO_EXTS = new Set(['.nfo', '.png', '.jpg', '.jpeg', '.tbn', '.xml'])
     let deleted = 0
     const errors: string[] = []
-
-    function walk(dir: string) {
-        let entries: fs.Dirent[]
-        try { entries = fs.readdirSync(dir, { withFileTypes: true }) } catch { return }
-        for (const entry of entries) {
-            const full = path.join(dir, entry.name)
-            if (entry.isDirectory()) {
-                walk(full)
-            } else if (entry.isFile() && NFO_EXTS.has(path.extname(entry.name).toLowerCase())) {
-                try {
-                    fs.unlinkSync(full)
-                    deleted++
-                    logger.debug('api', `Purge NFO : « ${full} » supprimé`)
-                } catch (err) {
-                    const msg = err instanceof Error ? err.message : 'Erreur inattendue, consultez les journaux'
-                    logger.error('api', `Purge NFO : impossible de supprimer « ${full} » : ${msg}`)
-                    errors.push(full)
-                }
+    for (const folder of folders) {
+        walkLibrary(folder, layout, full => {
+            if (!NFO_EXTS.has(path.extname(full).toLowerCase())) return
+            try {
+                fs.unlinkSync(full)
+                deleted++
+                logger.debug('api', `Purge NFO : « ${full} » supprimé`)
+            } catch (err) {
+                const msg = err instanceof Error ? err.message : UNEXPECTED_ERROR
+                logger.error('api', `Purge NFO : impossible de supprimer « ${full} » : ${msg}`)
+                errors.push(full)
             }
-        }
+        })
     }
 
-    walk(mediaPath)
-    logger.info('api', `Purge NFO : ${deleted} fichier(s) supprimé(s)${errors.length > 0 ? `, ${errors.length} erreur(s)` : ''}`)
-    res.json({ ok: true, deleted, errors })
+    logger.info('api', `Purge NFO : ${deleted} fichier(s) supprimé(s) dans ${folders.size} dossier(s) de série${errors.length > 0 ? `, ${errors.length} erreur(s)` : ''}`)
+    res.json({ ok: true, deleted, folders: folders.size, errors })
 })
 
 export default router

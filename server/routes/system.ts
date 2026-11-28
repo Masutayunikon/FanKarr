@@ -1,7 +1,7 @@
 import { Router } from 'express'
 import path from 'path'
 import fs from 'fs'
-import { requireAuth } from '../auth.js'
+import { requireAuth, requireAdmin } from '../auth.js'
 import { logger, readLogs, clearLogs, logsFileSize } from '../logger.js'
 import { DATA_DIR, BASE_DIR } from '../config.js'
 import { readSettings } from '../settings.js'
@@ -26,27 +26,27 @@ function readDirError(dirPath: string, err: unknown): string {
 }
 
 // ── Journaux ───────────────────────────────────────────────────
-router.get('/logs', requireAuth, (req, res) => {
+router.get('/logs', requireAdmin, (req, res) => {
     const limit  = Number(req.query.limit)  || 100
     const level  = (req.query.level  as string) || 'all'
     const source = (req.query.source as string) || undefined
     res.json({ entries: readLogs({ limit, level: level as any, source }), size: logsFileSize() })
 })
 
-router.post('/logs/clear', requireAuth, (_req, res) => {
+router.post('/logs/clear', requireAdmin, (_req, res) => {
     clearLogs()
     logger.info('api', 'Journaux effacés')
     res.json({ ok: true })
 })
 
 // ── Système ────────────────────────────────────────────────────
-router.get('/system/info', systemInfo)
+router.get('/system/info', requireAdmin, systemInfo)
 
-router.get('/system', requireAuth, (_req, res) => {
+router.get('/system', requireAdmin, (_req, res) => {
     res.json({ isDocker: fs.existsSync('/.dockerenv') })
 })
 
-router.post('/system/check-paths', requireAuth, (req, res) => {
+router.post('/system/check-paths', requireAdmin, (req, res) => {
     const { mediaPath, completePath } = req.body ?? {}
     if (typeof mediaPath !== 'string' || (completePath !== undefined && typeof completePath !== 'string')) {
         res.status(400).json({ error: 'Chemin de la médiathèque requis' }); return
@@ -65,7 +65,7 @@ router.get('/version', (_req, res) => {
 })
 
 // ── Parcours des dossiers ──────────────────────────────────────
-router.get('/browse', requireAuth, (req, res) => {
+router.get('/browse', requireAdmin, (req, res) => {
     const isWindows = process.platform === 'win32'
     const dirPath   = (req.query.path as string) || '/'
 
@@ -102,7 +102,7 @@ router.get('/browse', requireAuth, (req, res) => {
     }
 })
 
-router.get('/browse-files', requireAuth, (req, res) => {
+router.get('/browse-files', requireAdmin, (req, res) => {
     const dirPath = (req.query.path as string) || '/'
     const VIDEO_EXTS = new Set(['.mkv', '.mp4', '.avi', '.m4v', '.mov', '.wmv'])
     try {
@@ -143,7 +143,7 @@ router.get('/torrents/status', requireAuth, async (_req, res) => {
     } catch { res.json({ exists: false, count: 0, empty: true }) }
 })
 
-router.post('/update', requireAuth, async (req, res) => {
+router.post('/update', requireAdmin, async (req, res) => {
     const force = req.body?.force === true
     const organizedPath = path.join(DATA_DIR, 'organized.json')
     try {
@@ -183,11 +183,11 @@ router.post('/update', requireAuth, async (req, res) => {
     }
 })
 
-router.get('/scan', requireAuth, (_req, res) => {
+router.get('/scan', requireAdmin, (_req, res) => {
     res.json({ lastScan })
 })
 
-router.post('/scan', requireAuth, async (_req, res) => {
+router.post('/scan', requireAdmin, async (_req, res) => {
     try {
         const { mediaPath } = readSettings()
         logger.info('api', 'Analyse manuelle de la médiathèque lancée')
@@ -201,7 +201,7 @@ router.post('/scan', requireAuth, async (_req, res) => {
 })
 
 // ── Diagnostic ─────────────────────────────────────────────────
-router.get('/debug/stats', requireAuth, (req, res) => {
+router.get('/debug/stats', requireAdmin, (req, res) => {
     const mem     = process.memoryUsage()
     const uptimeS = Math.floor(process.uptime())
     const h       = Math.floor(uptimeS / 3600)

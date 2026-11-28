@@ -1,6 +1,6 @@
 import { Router } from 'express'
 import { Agent, fetch as undiciFetch } from 'undici'
-import { requireAuth } from '../auth.js'
+import { requireAdmin } from '../auth.js'
 import { logger } from '../logger.js'
 
 const router = Router()
@@ -80,7 +80,7 @@ async function probeServer(uri: string, token: string): Promise<boolean> {
     }
 }
 
-router.post('/plex/connect', requireAuth, async (req, res) => {
+router.post('/plex/connect', requireAdmin, async (req, res) => {
     const { username, password, code } = req.body
     if (!username || !password) { res.status(400).json({ error: 'Email et mot de passe requis' }); return }
     try {
@@ -108,7 +108,7 @@ router.post('/plex/connect', requireAuth, async (req, res) => {
     }
 })
 
-router.post('/plex/oauth/start', requireAuth, async (_req, res) => {
+router.post('/plex/oauth/start', requireAdmin, async (_req, res) => {
     try {
         const data = await plexFetch(`${PLEX_TV_API}/pins`, {
             method : 'POST',
@@ -128,7 +128,7 @@ router.post('/plex/oauth/start', requireAuth, async (_req, res) => {
     }
 })
 
-router.get('/plex/oauth/poll/:pinId', requireAuth, async (req, res) => {
+router.get('/plex/oauth/poll/:pinId', requireAdmin, async (req, res) => {
     const pinId = String(req.params.pinId)
     try {
         const data = await plexFetch(`${PLEX_TV_API}/pins/${pinId}?X-Plex-Client-Identifier=fankarr`)
@@ -144,7 +144,7 @@ router.get('/plex/oauth/poll/:pinId', requireAuth, async (req, res) => {
     }
 })
 
-router.post('/plex/server', requireAuth, async (req, res) => {
+router.post('/plex/server', requireAdmin, async (req, res) => {
     const { token, connections } = req.body
     if (!token || !Array.isArray(connections)) { res.status(400).json({ error: 'Jeton Plex et adresses du serveur requis' }); return }
     const uris    = candidateUris(connections)
@@ -159,7 +159,7 @@ router.post('/plex/server', requireAuth, async (req, res) => {
     res.json({ ok: true, serverUrl: found })
 })
 
-router.post('/plex/setup', requireAuth, async (req, res) => {
+router.post('/plex/setup', requireAdmin, async (req, res) => {
     const { token, libraryName, libraryPath } = req.body
     const serverUrl = String(req.body.serverUrl ?? '').trim().replace(/\/+$/, '')
     if (!token || !serverUrl || !libraryName || !libraryPath) {

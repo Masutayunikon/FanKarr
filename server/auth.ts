@@ -23,6 +23,13 @@ declare global {
     }
 }
 
+// Algorithme figé : un jeton signé autrement (ou « none ») est refusé
+const JWT_VERIFY = { algorithms: ['HS256'] as jwt.Algorithm[] }
+const verifyToken = (token: string) => jwt.verify(token, JWT_SECRET, JWT_VERIFY) as any
+
+// Hash factice : un nom d'utilisateur inconnu coûte autant qu'un mauvais mot de passe (pas d'énumération par le temps de réponse)
+const DUMMY_HASH = bcrypt.hashSync('fankarr-dummy-password', 10)
+
 // ── Durée de session (JWT) ────────────────────────────────────
 const RAW_EXPIRY = process.env.AUTH_TOKEN_EXPIRY ?? '30d'
 const NO_EXPIRY  = RAW_EXPIRY === '0' || RAW_EXPIRY.toLowerCase() === 'never'
@@ -58,7 +65,7 @@ export function authStatus(req: Request, res: Response): void {
     if (!token) { res.json({ setup, loggedIn: false, jellyfinLogin }); return }
 
     try {
-        const payload = jwt.verify(token, JWT_SECRET) as any
+        const payload = verifyToken(token)
         const user    = findById(payload.id)
         if (!user) { res.json({ setup, loggedIn: false, jellyfinLogin }); return }
         res.json({
@@ -150,7 +157,8 @@ export async function authLogin(req: Request, res: Response): Promise<void> {
 
     const session = NO_EXPIRY ? 'sans expiration' : TOKEN_EXPIRY
     const user    = findByUsername(username)
-    if (user && bcrypt.compareSync(password, user.passwordHash)) {
+    const passwordOk = bcrypt.compareSync(password, user?.passwordHash || DUMMY_HASH) && !!user?.passwordHash
+    if (user && passwordOk) {
         clearLoginFailures(ip, username)
         logger.info('auth', `Connexion de « ${username} » (rôle : ${user.role}, session : ${session})`)
         setCookieAndRespond(res, user); return
@@ -181,7 +189,7 @@ export function authLogout(req: Request, res: Response): void {
     const token = req.cookies?.fankarr_token
     if (token) {
         try {
-            const p = jwt.verify(token, JWT_SECRET) as any
+            const p = verifyToken(token)
             logger.info('auth', `Déconnexion de « ${p.username} »`)
         } catch {}
     }
@@ -239,7 +247,7 @@ export function requireAuth(req: Request, res: Response, next: NextFunction): vo
         res.status(401).json({ error: 'Session expirée, reconnectez-vous' }); return
     }
     try {
-        const payload = jwt.verify(token, JWT_SECRET) as any
+        const payload = verifyToken(token)
         const user    = findById(payload.id)
         if (!user) {
             res.status(401).json({ error: 'Utilisateur introuvable' }); return

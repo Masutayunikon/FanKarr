@@ -81,7 +81,7 @@
       <div class="flex items-center gap-5 flex-wrap sm:flex-nowrap">
         <div class="flex-1 min-w-0 flex flex-col gap-[3px]">
           <span class="text-sm font-medium text-err">Purger les NFO</span>
-          <span class="text-meta text-muted">Supprime tous les fichiers .nfo, .png, .jpg et .tbn des dossiers de séries. Les vidéos ne sont pas touchées.</span>
+          <span class="text-meta text-muted">Supprime les fichiers .nfo, .png, .jpg et .tbn des dossiers des séries Fankai suivies. Les vidéos et les autres séries ne sont pas touchées.</span>
         </div>
         <button @click="purgeNfo" :disabled="purgingNfo" class="btn-danger btn-sm pointer-fine:h-[34px] shrink-0">
           {{ purgingNfo ? 'Suppression…' : 'Purger' }}
@@ -445,7 +445,7 @@ async function forceMetadataRefresh() {
 }
 
 async function purgeNfo() {
-  if (!confirm('Supprimer tous les fichiers .nfo, .png, .jpg et .tbn des dossiers de la médiathèque ? Les vidéos ne sont pas touchées.')) return
+  if (!confirm('Supprimer les fichiers .nfo, .png, .jpg et .tbn des dossiers des séries Fankai suivies ? Les vidéos et les autres séries de la médiathèque ne sont pas touchées.')) return
   purgingNfo.value = true
   try {
     const res = await fetch('/api/purge-nfo', { method: 'POST', credentials: 'include' })
