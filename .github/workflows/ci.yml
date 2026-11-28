@@ -15,8 +15,13 @@ concurrency:
 
 jobs:
   check:
-    name: Typecheck, tests et build
+    # Node 24 : amd64/arm64 et binaires ; Node 22 : image arm/v7 (Node 24 n'existe pas en ARM 32 bits)
+    name: Typecheck, tests et build (Node ${{ matrix.node }})
     runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        node: [22, 24]
     steps:
       - uses: actions/checkout@v4
 
@@ -26,7 +31,7 @@ jobs:
 
       - uses: actions/setup-node@v4
         with:
-          node-version: 22
+          node-version: ${{ matrix.node }}
           cache: pnpm
 
       - name: Install dependencies
@@ -42,4 +47,53 @@ jobs:
         run: pnpm build
 
       - name: Audit des dépendances de production
+        if: matrix.node == 24
         run: pnpm audit --prod --audit-level high
+
+  docker:
+    # Construit l'image de chaque architecture publiée (sans la pousser) et vérifie qu'elle démarre
+    name: Image Docker (${{ matrix.platform }})
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - platform: linux/amd64
+            node: v24
+          - platform: linux/arm64
+            node: v24
+          - platform: linux/arm/v7
+            node: v22
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: docker/setup-qemu-action@v3
+
+      - uses: docker/setup-buildx-action@v3
+
+      - name: Build
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          platforms: ${{ matrix.platform }}
+          load: true
+          push: false
+          tags: fankarr:ci
+          cache-from: type=gha,scope=${{ matrix.platform }}
+          cache-to: type=gha,mode=max,scope=${{ matrix.platform }}
+
+      - name: Version de Node dans l'image
+        run: |
+          actual=$(docker run --rm --platform ${{ matrix.platform }} --entrypoint node fankarr:ci --version)
+          echo "Node $actual"
+          case "$actual" in ${{ matrix.node }}.*) ;; *) echo "::error::Node $actual au lieu de ${{ matrix.node }}"; exit 1 ;; esac
+
+      - name: Démarrage du serveur
+        run: |
+          docker run -d --name fankarr --platform ${{ matrix.platform }} -p 9898:9898 fankarr:ci
+          for i in $(seq 1 60); do
+            if curl -fsS http://127.0.0.1:9898/api/version; then echo; exit 0; fi
+            sleep 2
+          done
+          docker logs fankarr
+          exit 1
