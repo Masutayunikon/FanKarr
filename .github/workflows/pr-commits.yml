@@ -1,0 +1,32 @@
+name: Format des commits
+
+# Chaque commit d'une PR arrive tel quel sur main (fusion par merge commit) : release-please s'en
+# sert pour la version et le CHANGELOG, ils doivent donc tous suivre Conventional Commits.
+# Les tests, le typecheck, le build et les images Docker sont vérifiés par le workflow CI.
+on:
+  pull_request:
+    types: [opened, synchronize, reopened]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: pr-commits-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  conventional-commits:
+    name: Conventional Commits
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          ref: ${{ github.event.pull_request.head.sha }}
+
+      # Messages lus par git dans le script : jamais injectés dans la commande (PR de forks)
+      - name: Vérifier les messages de commit
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: bash .github/scripts/check-commits.sh "$BASE_SHA" "$HEAD_SHA"
