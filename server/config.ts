@@ -60,6 +60,10 @@ const isInContainer = (): boolean => {
     return false;
 };
 
-export const DATA_DIR = isInContainer()
-    ? '/config'
-    : path.join(BASE_DIR, 'config');
+// DATA_DIR explicite (fixé à /config dans l'image Docker) : isInContainer() échoue sous
+// Kubernetes/containerd en cgroup v2 (/proc/1/cgroup vaut « 0::/ »)
+export const DATA_DIR = process.env.DATA_DIR?.trim()
+    ? path.resolve(BASE_DIR, process.env.DATA_DIR.trim())
+    : isInContainer()
+        ? '/config'
+        : path.join(BASE_DIR, 'config');
