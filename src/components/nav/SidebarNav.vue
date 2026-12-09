@@ -1,9 +1,13 @@
 <template>
-  <aside class="flex flex-col h-full bg-sidebar border-r border-card px-3.5 pt-[22px] pb-[18px]">
+  <aside class="relative flex flex-col h-full bg-sidebar border-r border-card px-3.5 pt-[22px] pb-[18px]">
+    <FestiveGarland v-if="festive" :count="9" />
 
     <div class="flex items-center gap-2 pl-2 pb-7">
       <RouterLink to="/dashboard" class="flex-1 min-w-0 flex items-center gap-[11px]">
-        <FankarrLogo class="w-[30px] h-[31px] shrink-0" />
+        <span class="relative shrink-0">
+          <FankarrLogo class="block w-[30px] h-[31px]" />
+          <SantaHat v-if="festive" class="absolute -top-[10px] -left-[6px] w-[22px] -rotate-[16deg]" />
+        </span>
         <span class="font-display text-[23px] font-bold tracking-[0.01em] text-primary">FanKarr</span>
       </RouterLink>
       <div ref="helpRef" class="relative">
@@ -39,6 +43,10 @@
         <SidebarNavItem v-else :item="item" />
       </template>
     </nav>
+
+    <div v-if="festive" class="flex justify-end pr-2 pb-2 pointer-events-none" aria-hidden="true">
+      <FestiveTree class="w-[34px] h-[41px]" />
+    </div>
 
     <a
         v-if="auth.isAdmin && updateAvailable"
@@ -85,6 +93,10 @@ import { useTourStore } from '@/stores/tour'
 import { useUpdateCheck } from '@/composables/useUpdateCheck'
 import SidebarNavItem from './SidebarNavItem.vue'
 import FankarrLogo from '@/components/FankarrLogo.vue'
+import SantaHat from '@/components/festive/SantaHat.vue'
+import FestiveGarland from '@/components/festive/FestiveGarland.vue'
+import FestiveTree from '@/components/festive/FestiveTree.vue'
+import { useFestive } from '@/composables/useFestive'
 import type { NavItem } from '@/types/nav'
 
 defineProps<{ items: NavItem[] }>()
@@ -92,6 +104,7 @@ defineProps<{ items: NavItem[] }>()
 const router = useRouter()
 const auth   = useAuthStore()
 const tour   = useTourStore()
+const { active: festive } = useFestive()
 
 const initial = computed(() => auth.username?.charAt(0).toUpperCase() ?? '?')
 
