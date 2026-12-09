@@ -54,6 +54,12 @@
     <div class="grid lg:grid-cols-[1fr_1.1fr] gap-4 items-start">
       <SettingsSection title="Apparence" description="Couleur d'accent de l'interface. Ce choix ne s'applique qu'à ce navigateur.">
         <ThemePicker />
+        <SettingsToggle
+            v-model="festiveEnabled"
+            class="mt-5 pt-4 border-t border-border-light"
+            label="Décorations des fêtes"
+            description="Sapin, guirlande et bonnet, du 1er décembre au 6 janvier."
+        />
       </SettingsSection>
 
       <div data-tour="profile-token">
@@ -94,8 +100,11 @@ import { copyToClipboard }       from '@/composables/useClipboard'
 import { formatRelative }        from '@/utils/format'
 import ThemePicker               from '@/components/settings/ThemePicker.vue'
 import SettingsSection           from '@/components/settings/SettingsSection.vue'
+import SettingsToggle            from '@/components/settings/SettingsToggle.vue'
+import { useFestive }            from '@/composables/useFestive'
 
 const auth = useAuthStore()
+const { enabled: festiveEnabled } = useFestive()
 
 const me = ref<{ createdAt?: string; lastLoginAt?: string | null; hasPassword?: boolean } | null>(null)
 

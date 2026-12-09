@@ -1,7 +1,11 @@
 <template>
-  <header class="flex items-center gap-1 pl-4 pr-2 h-14 shrink-0 bg-main">
+  <header class="relative flex items-center gap-1 pl-4 pr-2 h-14 shrink-0 bg-main">
+    <FestiveGarland v-if="festive" :count="7" style="left: 46px; right: 60px" />
     <RouterLink to="/dashboard" class="flex-1 min-w-0 flex items-center gap-2.5">
-      <FankarrLogo class="w-6 h-[25px] shrink-0" />
+      <span class="relative shrink-0">
+        <FankarrLogo class="block w-6 h-[25px]" />
+        <SantaHat v-if="festive" class="absolute -top-[9px] -left-[5px] w-[18px] -rotate-[16deg]" />
+      </span>
       <span class="font-display text-xl font-bold tracking-[0.01em] text-primary">FanKarr</span>
     </RouterLink>
 
@@ -70,6 +74,9 @@ import { useRouter, RouterLink } from 'vue-router'
 import { onClickOutside } from '@vueuse/core'
 import { Compass, ExternalLink, LogOut, Search, Settings, Wand } from 'lucide-vue-next'
 import FankarrLogo from '@/components/FankarrLogo.vue'
+import SantaHat from '@/components/festive/SantaHat.vue'
+import FestiveGarland from '@/components/festive/FestiveGarland.vue'
+import { useFestive } from '@/composables/useFestive'
 import { useAuthStore } from '@/stores/auth'
 import { useTourStore } from '@/stores/tour'
 import { useLibrarySearch } from '@/composables/useLibrarySearch'
@@ -79,6 +86,7 @@ const router        = useRouter()
 const auth          = useAuthStore()
 const tour          = useTourStore()
 const librarySearch = useLibrarySearch()
+const { active: festive } = useFestive()
 
 const { currentVersion, latestVersion, latestReleaseUrl, updateAvailable } = useUpdateCheck()
 
