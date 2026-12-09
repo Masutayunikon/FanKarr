@@ -68,7 +68,7 @@ function runWorker(torrents: any[], seriesData: any[], onResult: (r: WorkerResul
                 finish()
             }
         })
-        worker.on('error', err => finish(err))
+        worker.on('error', (err: unknown) => finish(err instanceof Error ? err : new Error(String(err))))
         worker.on('exit', code => finish(code > 1 ? new Error(`Arrêt inattendu du worker (code ${code})`) : undefined))
 
         worker.postMessage({ type: 'run', torrents, seriesData, torrentSeries: loadTorrentSeries() })
