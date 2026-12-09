@@ -1,5 +1,17 @@
 # Changelog
 
+## [3.29.0](https://github.com/Masutayunikon/FanKarr/compare/v3.28.0...v3.29.0) (2026-12-09)
+
+
+### Features
+
+* **ui:** décorations de Noël ([#181](https://github.com/Masutayunikon/FanKarr/issues/181)) ([be2053f](https://github.com/Masutayunikon/FanKarr/commit/be2053f7953327a2b7a0c5a66205088b5f49591a))
+
+
+### Bug Fixes
+
+* **organize:** importer les liens symboliques des clients debrid (Decypharr) sans copier les données ([#183](https://github.com/Masutayunikon/FanKarr/issues/183)) ([b5d7b4b](https://github.com/Masutayunikon/FanKarr/commit/b5d7b4b15112e5079a1dbbcd144b5642790346bf))
+
 ## [3.28.0](https://github.com/Masutayunikon/FanKarr/compare/v3.27.0...v3.28.0) (2026-12-09)
 
 
