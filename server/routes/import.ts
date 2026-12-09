@@ -14,6 +14,7 @@ import { dispatchRemove } from '../torrent-clients/index.js'
 import { readRequests, deleteRequest } from '../requests.js'
 import { readOrganized, writeOrganized, updateOrganized, retargetEntries, type Organized } from '../lib/organized-store.js'
 import { libraryLayout, isManagedSerieFolder, walkLibrary, type LibraryLayout } from '../lib/media-paths.js'
+import { linkIfSymlink } from '../lib/symlinks.js'
 
 const router = Router()
 
@@ -194,7 +195,9 @@ router.post('/manual-import', requireAdmin, async (req, res) => {
                     apply(data => { retargetEntries(data, new Map([[file_path, destPath]])) })
                     logger.info('api', `Import manuel : « ${srcFilename} » renommé en « ${destFilename} »`)
                 } else if (!isInSeriePath && !fs.existsSync(destPath)) {
-                    if (organizeMode === 'hardlink') {
+                    if (await linkIfSymlink(file_path, destPath, organizeMode, msg => logger.debug('api', `Import manuel : ${msg}`))) {
+                        if (organizeMode === 'move') apply(data => { retargetEntries(data, new Map([[file_path, destPath]])) })
+                    } else if (organizeMode === 'hardlink') {
                         try { fs.linkSync(file_path, destPath) }
                         catch { await fs.promises.copyFile(file_path, destPath) }
                     } else if (organizeMode === 'move') {
