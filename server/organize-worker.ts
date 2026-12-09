@@ -6,6 +6,7 @@ import { parentPort } from 'worker_threads'
 import { DATA_DIR } from './config.js'
 import { getGitlabTitle, localizeNfoPath } from './gitlab-map.js'
 import { readOrganized } from './lib/organized-store.js'
+import { linkIfSymlink } from './lib/symlinks.js'
 
 // ─── Journal ──────────────────────────────────────────────────
 function log(msg: string)   { parentPort?.postMessage({ type: 'log', level: 'info',  msg }) }
@@ -422,7 +423,9 @@ async function organizeTorrent(
 
         if (!fs.existsSync(dest)) {
             fs.mkdirSync(destDir, { recursive: true })
-            if (organizeMode === 'copy') {
+            if (await linkIfSymlink(src, dest, organizeMode, debug)) {
+                debug(`${destName} : lien symbolique recréé vers la cible du client`)
+            } else if (organizeMode === 'copy') {
               await  fsp.copyFile(src, dest)
             } else if (organizeMode === 'hardlink') {
                 if (!tryHardlink(src, dest)) await fsp.copyFile(src, dest)
@@ -501,7 +504,13 @@ async function organizeTorrent(
 
         try {
             fs.mkdirSync(destDir, { recursive: true })
-            if (organizeMode === 'copy') {
+            if (await linkIfSymlink(src, dest, organizeMode, debug)) {
+                markOrganized(hash, episode_id, {
+                    at: new Date().toISOString(), season: season_number,
+                    episode: episode_number, episode_id,
+                    src_filename: filename, dest_filename: nfo_filename, dest_path: dest, dest_dir: destDir,
+                })
+            } else if (organizeMode === 'copy') {
                 await fsp.copyFile(src, dest)
                 markOrganized(hash, episode_id, {
                     at: new Date().toISOString(), season: season_number,

@@ -2,6 +2,7 @@ import fs   from 'fs'
 import path from 'path'
 import { readSettings } from '../settings.js'
 import { serieFolderName } from './serie-helpers.js'
+import { isFileEntry } from './symlinks.js'
 
 // Règles communes à tous les parcours de la médiathèque : ce que FanKarr peut lire, renommer ou supprimer.
 // Le dossier des téléchargements peut se trouver dans la médiathèque (pour les hardlinks) et contenir
@@ -71,7 +72,7 @@ export function walkLibrary(root: string, layout: LibraryLayout, onFile: (full: 
             const full = path.join(dir, entry.name)
             if (entry.isDirectory()) {
                 if (!isExcludedDir(full, layout)) visit(full)
-            } else if (entry.isFile() && !entry.name.startsWith('.')) {
+            } else if (isFileEntry(entry, full) && !entry.name.startsWith('.')) {
                 onFile(full, entry.name)
             }
         }

@@ -7,6 +7,7 @@ import { readSettings } from './settings.js'
 import { readOrganized, writeOrganized, updateOrganized, retargetEntries, type Organized } from './lib/organized-store.js'
 import { loadTorrentSeries } from './lib/torrent-series.js'
 import { libraryLayout, isExcludedPath, walkLibrary } from './lib/media-paths.js'
+import { existsOrLink } from './lib/symlinks.js'
 
 export let workerRunning = false
 const _prevStates = new Map<string, string>()
@@ -270,7 +271,7 @@ export async function scanMediaPath(
         for (const [hash, episodes] of Object.entries(organized)) {
             for (const [episodeId, entry] of Object.entries(episodes as Record<string, any>)) {
                 const destPath = entry?.dest_path
-                if (destPath && !fs.existsSync(destPath)) {
+                if (destPath && !existsOrLink(destPath)) {
                     delete (organized[hash] as any)[episodeId]
                     autoRemoved++
                     logger.info('organize', `Retrait automatique : fichier introuvable « ${destPath} »`)

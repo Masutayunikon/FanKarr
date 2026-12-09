@@ -6,6 +6,7 @@ import { logger, readLogs, clearLogs, logsFileSize } from '../logger.js'
 import { DATA_DIR, BASE_DIR } from '../config.js'
 import { readSettings } from '../settings.js'
 import { systemInfo, checkPaths } from '../system.js'
+import { isFileEntry } from '../lib/symlinks.js'
 import { scanMediaPath, syncFilenameChanges, migrateOrganizedEpisodeIds, dedupeOrganizedEpisodes } from '../organize.js'
 import { readAvailable, cacheClear } from '../lib/github-cache.js'
 import { loadCatalog } from '../lib/serie-helpers.js'
@@ -118,7 +119,7 @@ router.get('/browse-files', requireAdmin, (req, res) => {
                 const full = path.join(dir, entry.name)
                 if (entry.isDirectory()) {
                     walk(full)
-                } else if (entry.isFile() && VIDEO_EXTS.has(path.extname(entry.name).toLowerCase())) {
+                } else if (isFileEntry(entry, full) && VIDEO_EXTS.has(path.extname(entry.name).toLowerCase())) {
                     try {
                         const stat = fs.statSync(full)
                         files.push({ name: entry.name, path: full, size: stat.size })
