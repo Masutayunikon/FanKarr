@@ -16,8 +16,9 @@ function isQbAddSuccess(text: string): boolean {
 
 function mapState(state: string): TorrentInfo['state'] {
     if (['downloading', 'metaDL', 'queuedDL', 'stalledDL', 'forcedDL'].includes(state)) return 'downloading'
-    if (['uploading', 'queuedUP', 'stalledUP', 'forcedUP'].includes(state))              return 'seeding'
-    if (['pausedDL', 'pausedUP', 'stoppedDL', 'stoppedUP'].includes(state))              return 'paused'
+    // pausedUP / stoppedUP : téléchargement terminé puis arrêté (ex. ratio atteint) → à importer comme un torrent terminé
+    if (['uploading', 'queuedUP', 'stalledUP', 'forcedUP', 'pausedUP', 'stoppedUP'].includes(state)) return 'seeding'
+    if (['pausedDL', 'stoppedDL'].includes(state))                                       return 'paused'
     if (['checkingDL', 'checkingUP', 'checkingResumeData'].includes(state))               return 'checking'
     if (state === 'error' || state === 'missingFiles')                                    return 'error'
     return 'unknown'
