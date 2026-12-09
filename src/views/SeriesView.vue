@@ -53,7 +53,7 @@
 
             <component
                 v-else
-                :is="selecting ? 'button' : RouterLink"
+                :is="posterTag"
                 v-bind="selecting ? { type: 'button', 'aria-pressed': selected.has(item.serie.id) } : { to: `/series/${item.serie.id}` }"
                 :data-tour="item.first ? 'series-poster' : undefined"
                 class="group flex flex-col gap-[9px] min-w-0 text-left"
@@ -156,7 +156,7 @@
 </template>
 
 <script setup lang="ts">
-import { ref, computed, watch, nextTick, onMounted, onUnmounted, onActivated, onDeactivated } from 'vue'
+import { ref, computed, watch, nextTick, onMounted, onUnmounted, onActivated, onDeactivated, type Component } from 'vue'
 import { RouterLink } from 'vue-router'
 import { Check, Clock3, Folder, Rss, TriangleAlert, Tv, X } from 'lucide-vue-next'
 import { useSeriesStore, type Serie } from '@/stores/series'
@@ -358,6 +358,8 @@ const gridItems = computed<GridItem[]>(() => {
 
 // ── Sélection multiple ──
 const selecting = ref(false)
+// Typé explicitement : l'union 'button' | RouterLink est refusée par les versions récentes de vue-tsc
+const posterTag = computed<string | Component>(() => selecting.value ? 'button' : RouterLink)
 const selected  = ref<Set<number>>(new Set())
 const bulkBusy  = ref(false)
 
