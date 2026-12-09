@@ -1,5 +1,33 @@
 # Changelog
 
+## [3.28.0](https://github.com/Masutayunikon/FanKarr/compare/v3.27.0...v3.28.0) (2026-12-09)
+
+
+### Features
+
+* **docker:** Node 24 pour amd64/arm64, Node 22 conservé pour arm/v7 ([bb4534b](https://github.com/Masutayunikon/FanKarr/commit/bb4534be26c010f6d192500ebfaf8b00e5f9d8a0))
+
+
+### Bug Fixes
+
+* **auth:** bloquer l'accès sans connexion aux routes d'administration via une casse différente ([82ce71d](https://github.com/Masutayunikon/FanKarr/commit/82ce71de8735bf11f93f8ca557dab94e4a367a11))
+* **auth:** figer l'algorithme des jetons de session et uniformiser le temps de réponse de la connexion ([82ce71d](https://github.com/Masutayunikon/FanKarr/commit/82ce71de8735bf11f93f8ca557dab94e4a367a11))
+* **config:** dossier de configuration fixé par DATA_DIR, détection du conteneur en défaut sous Kubernetes ([#179](https://github.com/Masutayunikon/FanKarr/issues/179)) ([30468e9](https://github.com/Masutayunikon/FanKarr/commit/30468e99a691996f3cef08cecd2de66dfc7a1b88))
+* **deps:** bump @vueuse/core from 14.4.0 to 15.1.0 ([#173](https://github.com/Masutayunikon/FanKarr/issues/173)) ([5ef6bb2](https://github.com/Masutayunikon/FanKarr/commit/5ef6bb24034394895a6ad8db66c9e6fc122bb595))
+* **deps:** bump pinia from 3.0.4 to 4.1.0 ([#168](https://github.com/Masutayunikon/FanKarr/issues/168)) ([e1abdaa](https://github.com/Masutayunikon/FanKarr/commit/e1abdaaab1308e598683741df8a284186c0c02cf))
+* **deps:** bump the prod-minor-patch group with 2 updates ([#177](https://github.com/Masutayunikon/FanKarr/issues/177)) ([2578e37](https://github.com/Masutayunikon/FanKarr/commit/2578e3721a092169f60a3c664e8d9d9ef8766018))
+* **deps:** mettre à jour les dépendances pour corriger 62 vulnérabilités connues ([82ce71d](https://github.com/Masutayunikon/FanKarr/commit/82ce71de8735bf11f93f8ca557dab94e4a367a11))
+* **import:** limiter la purge NFO aux dossiers des séries Fankai suivies ([82ce71d](https://github.com/Masutayunikon/FanKarr/commit/82ce71de8735bf11f93f8ca557dab94e4a367a11))
+* **import:** ne plus supprimer le dossier des téléchargements au retrait d'une série ([82ce71d](https://github.com/Masutayunikon/FanKarr/commit/82ce71de8735bf11f93f8ca557dab94e4a367a11))
+* **import:** refuser le renommage d'un dossier qui n'appartient pas à la série ([82ce71d](https://github.com/Masutayunikon/FanKarr/commit/82ce71de8735bf11f93f8ca557dab94e4a367a11))
+* **nfo:** ignorer le dossier des téléchargements et les dossiers cachés dans le nettoyage des NFO mal placés ([82ce71d](https://github.com/Masutayunikon/FanKarr/commit/82ce71de8735bf11f93f8ca557dab94e4a367a11))
+* **organize:** ne plus traiter le dossier des téléchargements ni les dossiers cachés comme des séries ([82ce71d](https://github.com/Masutayunikon/FanKarr/commit/82ce71de8735bf11f93f8ca557dab94e4a367a11))
+* **organize:** typer l'erreur du worker pour @types/node 26 ([0359b4d](https://github.com/Masutayunikon/FanKarr/commit/0359b4d070680a14933f481b4f114c87fb782948))
+* **qbittorrent:** importer les torrents terminés puis arrêtés (pausedUP/stoppedUP) ([596ba9f](https://github.com/Masutayunikon/FanKarr/commit/596ba9f9a1d4a043134e08eb87beacf72e7b5419)), closes [#175](https://github.com/Masutayunikon/FanKarr/issues/175)
+* **series:** typer le composant dynamique des affiches pour vue-tsc récent ([03e58fc](https://github.com/Masutayunikon/FanKarr/commit/03e58fc541229f88cba6255fff0081cd5aa32c72))
+* **server:** ajouter les en-têtes de sécurité HTTP et masquer x-powered-by ([82ce71d](https://github.com/Masutayunikon/FanKarr/commit/82ce71de8735bf11f93f8ca557dab94e4a367a11))
+* **users:** valider le rôle et protéger le dernier administrateur ([82ce71d](https://github.com/Masutayunikon/FanKarr/commit/82ce71de8735bf11f93f8ca557dab94e4a367a11))
+
 ## [3.27.0](https://github.com/Masutayunikon/FanKarr/compare/v3.26.0...v3.27.0) (2026-11-18)
 
 
