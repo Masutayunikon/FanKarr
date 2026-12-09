@@ -46,4 +46,5 @@ RUN echo "$BUILD_VERSION" > /app/version.txt
 
 EXPOSE 9898
 ENV NODE_ENV=production
+ENV DATA_DIR=/config
 ENTRYPOINT ["/entrypoint.sh"]
