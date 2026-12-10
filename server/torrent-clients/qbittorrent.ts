@@ -211,7 +211,8 @@ async function qbList(config: ClientConfig, category?: string): Promise<TorrentI
                 ? fileInfo.map((f: any, i: number) => ({
                     index   : i,
                     name    : String(f.name ?? ''),
-                    progress: f.progress ?? 0,   // 0–1
+                    // Clients qui imitent qBittorrent sans progression par fichier (Decypharr) : celle du torrent
+                    progress: typeof f.progress === 'number' ? f.progress : (t.progress ?? 0),   // 0–1
                     priority: f.priority ?? 1,
                 }))
                 : undefined,
@@ -284,10 +285,12 @@ const QB: TorrentClientDriver = {
         })
         if (!res.ok) return []
         const data: any[] = await res.json()
+        // Pas de progression par fichier (Decypharr…) : inconnue plutôt que 0 %, sinon l'import ignore tout
+        if (!data.some((f: any) => typeof f.progress === 'number')) return []
         return data.map((f: any, i: number) => ({
             index   : i,
             name    : String(f.name ?? ''),
-            progress: f.progress ?? 0,
+            progress: f.progress,
             priority: f.priority ?? 1,
         }))
     },

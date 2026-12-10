@@ -240,8 +240,12 @@ async function importTorrent(torrent: any) {
       method: 'POST', headers: { 'Content-Type': 'application/json' }, credentials: 'include',
       body: JSON.stringify({ hash: torrent.hash, save_path: torrent.save_path, name: torrent.name }),
     })
-    if (res.ok) { toast(`« ${torrent.name} » importé`, 'success'); await fetchTorrents() }
-    else { const { error } = await res.json(); toast(error ?? `Impossible d'importer « ${torrent.name} »`, 'error') }
+    const d = await res.json().catch(() => ({}))
+    if (!res.ok) toast(d.error ?? `Impossible d'importer « ${torrent.name} »`, 'error')
+    else if (d.errors?.length) toast(`${plural(d.done ?? 0, 'épisode importé', 'épisodes importés')}, ${plural(d.errors.length, 'erreur')} (voir le journal)`, 'error')
+    else if (!d.done && d.skipped) toast(`Aucun épisode importé depuis « ${torrent.name} » : fichiers introuvables ou incomplets (voir le journal)`, 'info')
+    else toast(`« ${torrent.name} » importé`, 'success')
+    if (res.ok) await fetchTorrents()
   } catch { toast('Impossible de contacter le serveur', 'error') }
   finally { importing.value[torrent.hash] = false }
 }

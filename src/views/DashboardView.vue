@@ -574,6 +574,7 @@ async function retryImport(err: { hash: string; torrent: any }) {
     const d = await res.json()
     if (!res.ok) toast(d.error ?? "Impossible d'importer ce torrent", 'error')
     else if (d.errors?.length) toast(`${plural(d.done, 'fichier importé', 'fichiers importés')}, ${plural(d.errors.length, 'erreur')}`, 'error')
+    else if (!d.done && d.skipped) toast('Aucun fichier importé : fichiers introuvables ou incomplets (voir le journal)', 'info')
     else toast(plural(d.done, 'fichier importé', 'fichiers importés'), 'success')
     await Promise.all([fetchTorrents(), fetchRecent()])
   } catch { toast('Impossible de contacter le serveur', 'error') }

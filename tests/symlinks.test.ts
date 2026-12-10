@@ -2,7 +2,7 @@ import fs   from 'fs'
 import os   from 'os'
 import path from 'path'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
-import { existsOrLink, isFileEntry, linkIfSymlink, symlinkTarget } from '../server/lib/symlinks.js'
+import { existsOrLink, isFileEntry, isSourceFile, linkIfSymlink, symlinkTarget } from '../server/lib/symlinks.js'
 import { walkLibrary } from '../server/lib/media-paths.js'
 
 // Disposition Decypharr : le fichier réel est sur le montage rclone, le dossier des téléchargements
@@ -64,6 +64,25 @@ describe('liens symboliques (Decypharr)', () => {
         expect(symlinkTarget(dest)).toBe(p('mount', 'Show', 'ep1.mkv'))
         expect(existsOrLink(p('downloads', 'ep1-move.mkv'))).toBe(false)
         expect(fs.existsSync(p('mount', 'Show', 'ep1.mkv'))).toBe(true)
+    })
+
+    it('isSourceFile accepte un fichier, un lien, et un lien dont le montage est absent', ({ skip }) => {
+        if (!canSymlink) skip()
+        fs.symlinkSync(p('mount', 'absent', 'ep9.mkv'), p('downloads', 'ep9.mkv'))
+        fs.symlinkSync(p('mount', 'Show'), p('downloads', 'dir-link'))
+        expect(isSourceFile(p('mount', 'Show', 'ep1.mkv'))).toBe(true)
+        expect(isSourceFile(p('downloads', 'ep1.mkv'))).toBe(true)
+        expect(isSourceFile(p('downloads', 'ep9.mkv'))).toBe(true)
+        expect(isSourceFile(p('downloads', 'dir-link'))).toBe(false)
+        expect(isSourceFile(p('mount', 'Show'))).toBe(false)
+        expect(isSourceFile(p('downloads', 'nope.mkv'))).toBe(false)
+    })
+
+    it('mode hardlink : un lien dont le montage est absent est recréé sans lire les données', async ({ skip }) => {
+        if (!canSymlink) skip()
+        const dest = p('media', 'Show', 'Saison 1', 'S01E09.mkv')
+        expect(await linkIfSymlink(p('downloads', 'ep9.mkv'), dest, 'hardlink')).toBe(true)
+        expect(symlinkTarget(dest)).toBe(p('mount', 'absent', 'ep9.mkv'))
     })
 
     it('le parcours de la médiathèque voit les liens, même cassés (montage indisponible)', ({ skip }) => {
