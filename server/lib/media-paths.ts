@@ -33,12 +33,17 @@ export function isWithin(child: string, parent: string): boolean {
 
 const hasComplete = (layout: LibraryLayout) => !!layout.completePath?.trim()
 
+// Téléchargements exclus des parcours, sauf s'ils sont la médiathèque elle-même ou la contiennent
+// (téléchargements /data, médiathèque /data/media) : tout serait alors exclu
+const excludesComplete = (layout: LibraryLayout) =>
+    hasComplete(layout) && !(layout.mediaPath && isWithin(layout.mediaPath, layout.completePath!))
+
 // Une série dont le titre commence par un point reste un dossier série
 const isSerieName = (layout: LibraryLayout, name: string) => !!layout.serieNames?.has(name)
 
 /** Dossier à ne pas parcourir : téléchargements, dossiers cachés ou système */
 export function isExcludedDir(dir: string, layout: LibraryLayout): boolean {
-    if (hasComplete(layout) && isWithin(dir, layout.completePath!)) return true
+    if (excludesComplete(layout) && isWithin(dir, layout.completePath!)) return true
     const name = path.basename(dir)
     if (!isHiddenName(name)) return false
     const topLevel = norm(path.dirname(dir)) === norm(layout.mediaPath)
@@ -47,7 +52,7 @@ export function isExcludedDir(dir: string, layout: LibraryLayout): boolean {
 
 /** Fichier rangé dans une zone exclue (téléchargements, dossier caché) : ne peut pas être un épisode importé */
 export function isExcludedPath(file: string, layout: LibraryLayout): boolean {
-    if (hasComplete(layout) && isWithin(file, layout.completePath!)) return true
+    if (excludesComplete(layout) && isWithin(file, layout.completePath!)) return true
     if (!layout.mediaPath || !isWithin(file, layout.mediaPath)) return false
     const dirs = path.relative(layout.mediaPath, file).split(path.sep).slice(0, -1)
     return dirs.some((d, i) => isHiddenName(d) && !(i === 0 && isSerieName(layout, d)))
@@ -58,7 +63,7 @@ export function isManagedSerieFolder(folder: string, layout: LibraryLayout): boo
     if (!layout.mediaPath || norm(path.dirname(folder)) !== norm(layout.mediaPath)) return false
     const name = path.basename(folder)
     if (isHiddenName(name) && !isSerieName(layout, name)) return false
-    if (hasComplete(layout) && (isWithin(folder, layout.completePath!) || isWithin(layout.completePath!, folder))) return false
+    if (excludesComplete(layout) && (isWithin(folder, layout.completePath!) || isWithin(layout.completePath!, folder))) return false
     return true
 }
 

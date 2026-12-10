@@ -85,6 +85,35 @@ describe('isManagedSerieFolder', () => {
     })
 })
 
+describe('téléchargements égaux à la médiathèque ou la contenant', () => {
+    // Régression 3.28.0 : toute la médiathèque était exclue, l'analyse retirait tous les imports
+    const seen = (l: LibraryLayout) => {
+        const out: string[] = []
+        walkLibrary(l.mediaPath, l, (_full, name) => out.push(name))
+        return out
+    }
+    const episode = () => p('tv', 'One Punch Man Henshū', 'Saison 1', 'OPM.S01E01.mkv')
+
+    it('téléchargements = médiathèque : la médiathèque reste parcourue', () => {
+        const same = { ...layout, completePath: p('tv') }
+        expect(seen(same)).toContain('OPM.S01E01.mkv')
+        expect(isExcludedPath(episode(), same)).toBe(false)
+        expect(isManagedSerieFolder(p('tv', 'One Punch Man Henshū'), same)).toBe(true)
+    })
+
+    it('téléchargements parents de la médiathèque : la médiathèque reste parcourue', () => {
+        const parent = { ...layout, completePath: root }
+        expect(seen(parent)).toContain('OPM.S01E01.mkv')
+        expect(isExcludedPath(episode(), parent)).toBe(false)
+        expect(isExcludedDir(p('tv', 'One Punch Man Henshū'), parent)).toBe(false)
+    })
+
+    it('téléchargements dans la médiathèque : toujours exclus', () => {
+        expect(isExcludedPath(p('tv', '.torrents', 'fankai', 'One.Punch.Man.Henshu.S01E01.MULTI.1080p.mkv'), layout)).toBe(true)
+        expect(seen(layout)).not.toContain('One.Punch.Man.Henshu.S01E01.MULTI.1080p.mkv')
+    })
+})
+
 describe('isAdminPath', () => {
     it('protège les routes admin quelle que soit la casse', () => {
         for (const route of ['/users', '/Users', '/USERS', '/users/', '/Users/abc', '/Purge-NFO', '/jellyfin/settings', '/JELLYFIN/Settings'])
