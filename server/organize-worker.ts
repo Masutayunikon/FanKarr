@@ -6,7 +6,8 @@ import { parentPort } from 'worker_threads'
 import { DATA_DIR } from './config.js'
 import { getGitlabTitle, localizeNfoPath } from './gitlab-map.js'
 import { readOrganized } from './lib/organized-store.js'
-import { isSourceFile, linkIfSymlink } from './lib/symlinks.js'
+import { linkIfSymlink } from './lib/symlinks.js'
+import { findSourceFile } from './lib/source-paths.js'
 
 // ─── Journal ──────────────────────────────────────────────────
 function log(msg: string)   { parentPort?.postMessage({ type: 'log', level: 'info',  msg }) }
@@ -317,8 +318,6 @@ async function unlinkWithRetry(filePath: string, maxAttempts = 5): Promise<void>
     }
 }
 
-const stripExt = (name: string) => name.replace(/\.[^./\\]+$/, '')
-
 function tryHardlink(src: string, dest: string): boolean {
     try { fs.linkSync(src, dest); return true }
     catch (err) {
@@ -401,19 +400,7 @@ async function organizeTorrent(
             return { ...result, total: 1, skipped: 1 }
         }
 
-        const candidates = [...new Set([
-            ...(filePath ? [path.join(savePath, filePath), path.join(completePath, filePath)] : []),
-            path.join(savePath, filename),
-            path.join(completePath, filename),
-            path.join(savePath, filename, filename),
-            path.join(completePath, filename, filename),
-            // Decypharr : dossier au nom du torrent sans extension
-            path.join(savePath, stripExt(filename), filename),
-            path.join(savePath, stripExt(name), filename),
-        ])]
-
-        let src: string | null = null
-        for (const c of candidates) { if (isSourceFile(c)) { src = c; break } }
+        const { src, tried: candidates } = findSourceFile({ savePath, completePath, torrentName: name, filename, relPath: filePath })
 
         if (!src) {
             error(`Fichier source introuvable : ${filename}\n  Chemins essayés :\n${candidates.map(c => `    - ${c}`).join('\n')}`)
@@ -470,18 +457,7 @@ async function organizeTorrent(
             continue
         }
 
-        const candidates = [...new Set([
-            path.join(savePath, fullPath),
-            path.join(completePath, fullPath),
-            path.join(savePath, filename),
-            path.join(completePath, filename),
-            path.join(savePath, filename, filename),
-            path.join(completePath, filename, filename),
-            // Decypharr : dossier au nom du torrent sans extension
-            path.join(savePath, stripExt(name), filename),
-        ])]
-        let src: string | null = null
-        for (const c of candidates) { if (isSourceFile(c)) { src = c; break } }
+        const { src, tried: candidates } = findSourceFile({ savePath, completePath, torrentName: name, filename, relPath: fullPath })
 
         if (!src) {
             // Pas encore téléchargé ou hors sélection (priorité 0)
