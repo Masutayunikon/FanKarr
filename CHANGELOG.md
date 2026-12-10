@@ -1,5 +1,13 @@
 # Changelog
 
+## [3.29.1](https://github.com/Masutayunikon/FanKarr/compare/v3.29.0...v3.29.1) (2026-12-10)
+
+
+### Bug Fixes
+
+* **decypharr:** importer les épisodes des clients sans progression par fichier ([9513269](https://github.com/Masutayunikon/FanKarr/commit/95132699557227c7cfee2f2d818da0079ecbce8d))
+* **organize:** ne plus exclure la médiathèque quand le dossier des téléchargements est le même ou la contient ([1ddad79](https://github.com/Masutayunikon/FanKarr/commit/1ddad799bb06ccc86127a5590b7a01bbbe7dff0c))
+
 ## [3.29.0](https://github.com/Masutayunikon/FanKarr/compare/v3.28.0...v3.29.0) (2026-12-09)
 
 
