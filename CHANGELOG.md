@@ -1,5 +1,12 @@
 # Changelog
 
+## [3.29.2](https://github.com/Masutayunikon/FanKarr/compare/v3.29.1...v3.29.2) (2026-12-10)
+
+
+### Bug Fixes
+
+* **decypharr:** retrouver les épisodes rangés à plat dans le dossier du torrent ([#186](https://github.com/Masutayunikon/FanKarr/issues/186)) ([d971125](https://github.com/Masutayunikon/FanKarr/commit/d9711252ae1e157250abd602d07bf0f818c8842b))
+
 ## [3.29.1](https://github.com/Masutayunikon/FanKarr/compare/v3.29.0...v3.29.1) (2026-12-10)
 
 
