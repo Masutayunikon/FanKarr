@@ -23,6 +23,16 @@ export function isFileEntry(entry: fs.Dirent, full: string): boolean {
     try { return !fs.statSync(full).isDirectory() } catch { return true }
 }
 
+/**
+ * Source d'import utilisable : fichier ordinaire, ou lien symbolique vers un fichier. Un lien dont la cible
+ * est inaccessible (montage rclone non monté dans le conteneur de FanKarr) compte aussi : les modes hardlink
+ * et déplacement le recréent sans lire les données.
+ */
+export function isSourceFile(p: string): boolean {
+    try { return fs.statSync(p).isFile() }
+    catch { return symlinkTarget(p) !== null }
+}
+
 /** Le fichier existe, ou c'est un lien symbolique dont la cible est momentanément inaccessible. */
 export function existsOrLink(p: string): boolean {
     if (fs.existsSync(p)) return true
