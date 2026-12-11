@@ -6,6 +6,7 @@ import { Agent, fetch as undiciFetch } from 'undici'
 import { DATA_DIR } from '../config.js'
 import { logger } from '../logger.js'
 import { addTorrentSerie } from '../lib/torrent-series.js'
+import { remapSavePath } from '../lib/path-mapping.js'
 
 // ─── Types ────────────────────────────────────────────────────────────────────
 
@@ -299,14 +300,7 @@ export function getClientCooldowns(): Record<string, { failCount: number; nextRe
 
 // ─── Correspondance des chemins ───────────────────────────────────────────────
 
-// Remplace le préfixe remotePath par localPath (ex. /downloads/x devient /mnt/nas/downloads/x)
-export function remapSavePath(savePath: string, remotePath: string, localPath: string): string {
-    const remote = remotePath.replace(/\/+$/, '')
-    const local  = localPath.replace(/\/+$/, '')
-    if (!remote || !local) return savePath
-    if (!savePath.startsWith(remote)) return savePath
-    return local + savePath.slice(remote.length)
-}
+export { remapSavePath }
 
 // ─── Envoi d'un téléchargement ────────────────────────────────────────────────
 
