@@ -163,20 +163,27 @@ async function applyFilePriority(
     hash     : string,
     fileIndex: number,
 ): Promise<void> {
+    let lastError: unknown = null
     for (let attempt = 0; attempt < 60; attempt++) {
         await new Promise(r => setTimeout(r, 1000))
         try {
             const status   = await delugeCall(config, 'core.get_torrent_status', [hash, ['num_files', 'has_metadata']])
             const numFiles = typeof status?.num_files === 'number' ? status.num_files : 0
-            if (numFiles === 0 || !status?.has_metadata) continue
+            // has_metadata n'existe qu'à partir de Deluge 2 : absent (Deluge 1.3), le nombre de fichiers suffit
+            if (numFiles === 0 || status?.has_metadata === false) continue
+            if (fileIndex >= numFiles) {
+                logger.warn('deluge', `Fichier n° ${fileIndex} absent du torrent ${hash.slice(0, 8)}… (${numFiles} fichier(s)) : priorité non appliquée`)
+                return
+            }
 
             const priorities = Array.from({ length: numFiles }, (_, i) => i === fileIndex ? 1 : 0)
             await delugeCall(config, 'core.set_torrent_options', [[hash], { file_priorities: priorities }])
             logger.info('deluge', `Fichier n° ${fileIndex} sélectionné pour ${hash.slice(0, 8)}…`)
             return
-        } catch {}
+        } catch (err) { lastError = err }
     }
-    logger.warn('deluge', `Délai dépassé : priorité de fichier non appliquée pour ${hash.slice(0, 8)}…`)
+    const reason = lastError ? ` (dernière erreur : ${lastError instanceof Error ? lastError.message : lastError})` : ''
+    logger.warn('deluge', `Délai dépassé : priorité de fichier non appliquée pour ${hash.slice(0, 8)}…${reason}`)
 }
 
 // ─── Client ───────────────────────────────────────────────────────────────────
