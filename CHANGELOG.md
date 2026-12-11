@@ -1,5 +1,13 @@
 # Changelog
 
+## [3.29.3](https://github.com/Masutayunikon/FanKarr/compare/v3.29.2...v3.29.3) (2026-12-11)
+
+
+### Bug Fixes
+
+* **clients:** correspondance de chemins vers un dossier Windows (U:\) ([2e02211](https://github.com/Masutayunikon/FanKarr/commit/2e02211ad932e29c383952598be3f331fcd632bb))
+* **deluge:** appliquer la priorité de fichier avec Deluge 1.3 ([e446b72](https://github.com/Masutayunikon/FanKarr/commit/e446b72c58abbf81eb8189d78a939191e67d90cb))
+
 ## [3.29.2](https://github.com/Masutayunikon/FanKarr/compare/v3.29.1...v3.29.2) (2026-12-10)
 
 
