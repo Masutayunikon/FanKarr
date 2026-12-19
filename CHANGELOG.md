@@ -1,5 +1,19 @@
 # Changelog
 
+## [3.30.0](https://github.com/Masutayunikon/FanKarr/compare/v3.29.3...v3.30.0) (2026-12-19)
+
+
+### Features
+
+* **decypharr:** télécharger les torrents non mis en cache ([b091e66](https://github.com/Masutayunikon/FanKarr/commit/b091e66524998ca36ec092c13bd364415c451784))
+
+
+### Bug Fixes
+
+* **clients:** signaler un dossier local inaccessible au test de connexion ([b2c438f](https://github.com/Masutayunikon/FanKarr/commit/b2c438fbecdfc88352dba9e6970412bdab1437e2))
+* **deluge:** créer et appliquer le label de la configuration ([5d8d0e7](https://github.com/Masutayunikon/FanKarr/commit/5d8d0e7cc88be9650754fdd91f4e093c91119f95))
+* **deps:** bump the prod-minor-patch group across 1 directory with 2 updates ([#190](https://github.com/Masutayunikon/FanKarr/issues/190)) ([0911bdc](https://github.com/Masutayunikon/FanKarr/commit/0911bdcd46b31e6646307e1c7350e924ea44c4bb))
+
 ## [3.29.3](https://github.com/Masutayunikon/FanKarr/compare/v3.29.2...v3.29.3) (2026-12-11)
 
 
