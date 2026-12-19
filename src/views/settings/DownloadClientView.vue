@@ -215,8 +215,9 @@ async function testClient(uuid: string) {
   testingClient.value[uuid] = true
   try {
     const res = await fetch(`/api/torrent-clients/${uuid}/test`, { method: 'POST', credentials: 'include' })
-    const { ok, message } = await res.json()
-    toast(ok ? 'Connexion réussie' : (message ?? 'Échec de la connexion'), ok ? 'success' : 'error')
+    const { ok, message, warning } = await res.json()
+    if (ok && warning) toast(`Connexion réussie, mais ${warning}`, 'info')
+    else toast(ok ? 'Connexion réussie' : (message ?? 'Échec de la connexion'), ok ? 'success' : 'error')
     healthStatus.value[uuid] = ok
   } catch {
     toast('Impossible de contacter le serveur', 'error')

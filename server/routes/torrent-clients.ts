@@ -1,12 +1,24 @@
 import { Router } from 'express'
 import { requireAdmin } from '../auth.js'
+import { logger } from '../logger.js'
 import {
     getDriver, getAvailableClients,
     listClients, addClient, removeClient, getClient,
     sanitizeClient, updateClient,
+    type ClientConfig, type TorrentClientDriver,
 } from '../torrent-clients/index.js'
+import { localPathWarning } from '../lib/path-mapping.js'
 
 const router = Router()
+
+/** Connexion réussie mais dossier local inaccessible : signalé sans faire échouer le test */
+async function testClient(driver: TorrentClientDriver, config: ClientConfig) {
+    const result = await driver.test(config)
+    // Même condition que dispatchList : la correspondance exige les deux dossiers
+    const warning = result.ok && config.remotePath ? localPathWarning(config.localPath) : null
+    if (warning) logger.warn('torrent-clients', `Correspondance de dossiers : ${warning}`)
+    return warning ? { ...result, warning } : result
+}
 
 router.get('/torrent-clients/available', requireAdmin, (_req, res) => {
     res.json(getAvailableClients())
@@ -64,7 +76,7 @@ router.post('/torrent-clients/test-config', requireAdmin, async (req, res) => {
             }
         }
     }
-    res.json(await driver.test(config))
+    res.json(await testClient(driver, config))
 })
 
 router.post('/torrent-clients/:uuid/test', requireAdmin, async (req, res) => {
@@ -72,7 +84,7 @@ router.post('/torrent-clients/:uuid/test', requireAdmin, async (req, res) => {
     if (!client) { res.status(404).json({ error: 'Client introuvable' }); return }
     const driver = getDriver(client.type)
     if (!driver) { res.status(400).json({ error: 'Type de client non pris en charge' }); return }
-    res.json(await driver.test(client.config))
+    res.json(await testClient(driver, client.config))
 })
 
 router.get('/torrent-clients/:uuid/healthcheck', requireAdmin, async (req, res) => {

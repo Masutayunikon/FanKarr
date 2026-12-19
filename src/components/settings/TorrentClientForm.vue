@@ -117,12 +117,13 @@ const emit = defineEmits<{
 
 const { add: toast } = useToast()
 
-const ADVANCED_KEYS = ['savePath', 'remotePath', 'localPath', 'ignoreCertificateErrors']
+const ADVANCED_KEYS = ['savePath', 'remotePath', 'localPath', 'downloadUncached', 'ignoreCertificateErrors']
 
 const FIELD_TOOLTIPS: Record<string, string> = {
   savePath   : 'Facultatif. Dossier où le client enregistre les torrents envoyés par FanKarr (ex. /downloads/fankai). Vide, le client utilise son dossier par défaut.',
   remotePath : "Si le client tourne sur une autre machine ou dans un autre conteneur : son dossier de téléchargement, tel qu'il le voit (ex. /downloads).",
   localPath  : 'Le même dossier, tel que FanKarr le voit (ex. /mnt/nas/downloads).',
+  downloadUncached: "Decypharr uniquement. Le débrideur télécharge alors lui-même le torrent, ce qui peut être long. Si Decypharr demande une connexion, renseignez son jeton API dans « Clé API ».",
   ignoreCertificateErrors: "Accepte les certificats auto-signés ou invalides en HTTPS. À n'utiliser que sur un réseau de confiance.",
 }
 
@@ -173,9 +174,10 @@ async function test() {
       method: 'POST', headers: { 'Content-Type': 'application/json' }, credentials: 'include',
       body: JSON.stringify({ type: type.value, config: config.value, uuid: props.client?.uuid ?? null }),
     })
-    const { ok, message } = await res.json()
+    const { ok, message, warning } = await res.json()
     tested.value = ok
-    toast(ok ? 'Connexion réussie' : (message ?? 'Impossible de se connecter au client torrent'), ok ? 'success' : 'error')
+    if (ok && warning) toast(`Connexion réussie, mais ${warning}`, 'info')
+    else toast(ok ? 'Connexion réussie' : (message ?? 'Impossible de se connecter au client torrent'), ok ? 'success' : 'error')
   } catch {
     toast('Impossible de contacter le serveur', 'error')
   } finally {

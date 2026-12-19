@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { remapSavePath } from '../server/lib/path-mapping.js'
+import { localPathWarning, remapSavePath } from '../server/lib/path-mapping.js'
 
 describe('remapSavePath', () => {
     // Signalement : Deluge sur une seedbox Linux, FanKarr sous Windows avec le dossier monté en U:\
@@ -30,5 +30,25 @@ describe('remapSavePath', () => {
     it('correspondance incomplète : chemin inchangé', () => {
         expect(remapSavePath('/downloads/x', '', '/mnt')).toBe('/downloads/x')
         expect(remapSavePath('/downloads/x', '/downloads', '  ')).toBe('/downloads/x')
+    })
+})
+
+describe('localPathWarning', () => {
+    it('rien à signaler : dossier lisible ou champ vide', () => {
+        expect(localPathWarning(process.cwd())).toBeNull()
+        expect(localPathWarning('')).toBeNull()
+        expect(localPathWarning(undefined)).toBeNull()
+    })
+
+    it('chemin Windows alors que FanKarr tourne sous Linux (Docker)', () => {
+        expect(localPathWarning('U:\\', 'linux')).toContain('ne tourne pas sous Windows')
+    })
+
+    it('lecteur réseau invisible : propose le chemin réseau', () => {
+        expect(localPathWarning('U:\\dossier-absent-fankarr', 'win32')).toContain('\\\\serveur\\partage')
+    })
+
+    it('dossier absent', () => {
+        expect(localPathWarning('/dossier/absent/fankarr', 'linux')).toContain('/dossier/absent/fankarr')
     })
 })
