@@ -74,7 +74,8 @@ export interface TorrentClientDriver {
     test        : (config: ClientConfig) => Promise<{ ok: boolean; message: string }>
     healthcheck : (config: ClientConfig) => Promise<{ online: boolean; version?: string }>
     add         : (config: ClientConfig, url: string, options?: DownloadOptions) => Promise<void>
-    list        : (config: ClientConfig, category?: string) => Promise<TorrentInfo[]>
+    /** managed : hashes envoyés par FanKarr, à garder même si le client n'a pas pu les étiqueter */
+    list        : (config: ClientConfig, category?: string, managed?: Set<string> | null) => Promise<TorrentInfo[]>
     remove      : (config: ClientConfig, hash: string, deleteFiles?: boolean) => Promise<void>
     getFiles   ?: (config: ClientConfig, hash: string) => Promise<TorrentFileProgress[]>
 }
@@ -390,7 +391,7 @@ export async function dispatchList(
 
         try {
             const clientCategory = (client.config.category as string) || category
-            const torrents = await driver.list(client.config, clientCategory)
+            const torrents = await driver.list(client.config, clientCategory, getManagedSet(client.uuid))
 
             registerSuccess(client.uuid)
 

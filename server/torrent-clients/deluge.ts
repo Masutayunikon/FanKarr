@@ -186,6 +186,33 @@ async function applyFilePriority(
     logger.warn('deluge', `Délai dépassé : priorité de fichier non appliquée pour ${hash.slice(0, 8)}…${reason}`)
 }
 
+// ─── Label (plugin Label) ─────────────────────────────────────────────────────
+
+// Deluge enregistre les labels en minuscules
+const normalizeLabel = (label: unknown) => String(label ?? '').trim().toLowerCase()
+
+/** Attribue le label de la configuration, en le créant au besoin : Deluge refuse un label inconnu. */
+async function applyLabel(config: ClientConfig, hash: string): Promise<void> {
+    const label = normalizeLabel(config.category)
+    if (!label) return
+    try {
+        const labels = await delugeCall(config, 'label.get_labels')
+        if (!Array.isArray(labels) || !labels.includes(label)) {
+            try {
+                await delugeCall(config, 'label.add', [label])
+                logger.info('deluge', `Label « ${label} » créé`)
+            } catch (err) {
+                // Créé entre-temps par un autre envoi : set_torrent tranchera
+                logger.debug('deluge', `Création du label « ${label} » : ${err instanceof Error ? err.message : err}`)
+            }
+        }
+        await delugeCall(config, 'label.set_torrent', [hash, label])
+        logger.debug('deluge', `Label « ${label} » appliqué à ${hash.slice(0, 8)}…`)
+    } catch (err) {
+        logger.warn('deluge', `Label « ${label} » non appliqué à ${hash.slice(0, 8)}… (plugin Label activé dans Deluge ?) : ${err instanceof Error ? err.message : err}`)
+    }
+}
+
 // ─── Client ───────────────────────────────────────────────────────────────────
 
 const delugeDriver: TorrentClientDriver = {
@@ -226,7 +253,7 @@ const delugeDriver: TorrentClientDriver = {
         }
     },
 
-    async list(config, category?) {
+    async list(config, category?, managed?) {
         const keys = [
             'name', 'state', 'progress', 'total_size', 'total_done',
             'total_uploaded', 'ratio', 'download_payload_rate', 'upload_payload_rate',
@@ -235,8 +262,10 @@ const delugeDriver: TorrentClientDriver = {
         // Tous les torrents, filtrés par label ici pour ne pas dépendre du plugin Label
         const raw: Record<string, any> = await delugeCall(config, 'core.get_torrents_status', [{}, keys]) ?? {}
 
+        // Torrents envoyés par FanKarr gardés même sans label (plugin Label absent, label refusé…)
+        const wanted = normalizeLabel(category)
         return Object.entries(raw)
-            .filter(([_, t]) => !category || (t.label ?? '') === category)
+            .filter(([hash, t]) => !wanted || normalizeLabel(t.label) === wanted || !!managed?.has(hash.toLowerCase()))
             .map(([hash, t]): TorrentInfo => ({
                 hash      : hash.toLowerCase(),
                 name      : String(t.name ?? ''),
@@ -273,10 +302,7 @@ const delugeDriver: TorrentClientDriver = {
             logger.info('deluge', `Fichier .torrent envoyé (hash ${hash?.slice(0, 8) ?? '?'}…)`)
         }
 
-        // Plugin Label facultatif : erreurs ignorées
-        if (config.category && hash) {
-            delugeCall(config, 'label.set_torrent', [hash, String(config.category)]).catch(() => {})
-        }
+        if (hash) await applyLabel(config, hash)
 
         if (options?.file_index != null && hash) {
             applyFilePriority(config, hash, options.file_index).catch(() => {})
