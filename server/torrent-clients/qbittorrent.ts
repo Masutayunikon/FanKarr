@@ -5,8 +5,10 @@ import { clientFetch } from './index.js'
 import { logger } from '../logger.js'
 
 // Réponse « Ok. », ou JSON derrière certains reverse proxies
-function isQbAddSuccess(text: string): boolean {
+function isQbAddSuccess(res: Response, text: string): boolean {
     if (text.trim() === 'Ok.') return true
+    // Decypharr répond 200 sans contenu (qBittorrent répond toujours « Ok. » ou « Fails. »)
+    if (res.ok && text.trim() === '') return true
     try {
         const json = JSON.parse(text)
         if (typeof json?.success_count === 'number') return json.success_count > 0
@@ -81,6 +83,12 @@ async function qbApplyFilePriority(
             const files: any[] = await res.json()
             if (!Array.isArray(files) || files.length === 0) continue
 
+            // Decypharr ne gère pas les priorités : inutile d'insister, le débrideur fournit tout le torrent
+            if (files.every((f: any) => f.priority === undefined)) {
+                logger.debug('qbittorrent', `Sélection de fichier non gérée par ce client pour ${hash.slice(0, 8)}…`)
+                return
+            }
+
             if (fileIndex >= files.length) {
                 throw new Error(`Fichier n° ${fileIndex} hors limites : le torrent contient ${files.length} fichiers`)
             }
@@ -125,6 +133,51 @@ async function qbApplyFilePriority(
     }
 
     throw new Error(`Délai dépassé : métadonnées du torrent ${hash.slice(0, 8)}… toujours indisponibles`)
+}
+
+// ─── Réponse à l'ajout d'un torrent ───────────────────────────────────────────
+
+type TorrentSource = { url: string } | { torrent: ArrayBuffer }
+
+// Decypharr : « torrent not cached », ou « recently proven not cached » après un premier refus
+const isNotCached = (res: Response, text: string) => !res.ok && /torrent_not_cached|not cached/i.test(text)
+
+/** Vérifie la réponse à l'ajout ; un torrent absent du cache du débrideur est renvoyé si l'option est active. */
+async function checkAdded(config: ClientConfig, res: Response, source: TorrentSource): Promise<void> {
+    const text = await res.text()
+    if (isQbAddSuccess(res, text)) return
+    if (!isNotCached(res, text)) throw new Error(`qBittorrent a refusé le torrent : ${text}`)
+
+    if (config.downloadUncached !== true && config.downloadUncached !== 'true') {
+        throw new Error('Torrent absent du cache du débrideur : activez « Télécharger les torrents non mis en cache » dans les paramètres avancés du client')
+    }
+    await decypharrAddUncached(config, source)
+    logger.info('qbittorrent', 'Torrent absent du cache : téléchargement par le débrideur demandé à Decypharr')
+}
+
+/** L'API qBittorrent de Decypharr n'a pas d'option pour les torrents non mis en cache, seule son API native l'a. */
+async function decypharrAddUncached(config: ClientConfig, source: TorrentSource): Promise<void> {
+    const form = new FormData()
+    form.append('arr', String(config.category ?? ''))
+    form.append('action', 'symlink')   // action par défaut de Decypharr
+    form.append('downloadUncached', 'true')
+    if ('url' in source) form.append('urls', source.url)
+    else form.append('files', new Blob([source.torrent], { type: 'application/x-bittorrent' }), 'torrent.torrent')
+
+    // L'API native n'accepte que le jeton API, que l'API qBittorrent accepte aussi comme mot de passe
+    const token = String(config.apiKey || config.password || '')
+    const res   = await clientFetch(config, `${String(config.url).replace(/\/+$/, '')}/api/add`, {
+        method: 'POST', body: form,
+        headers: token ? { Authorization: `Bearer ${token}` } : {},
+    })
+    if (res.status === 401) throw new Error('Decypharr refuse la connexion à son API : renseignez son jeton API (Settings → Auth) dans « Clé API »')
+    if (!res.ok) throw new Error(`Decypharr a refusé le torrent non mis en cache (HTTP ${res.status})`)
+
+    // Une entrée par torrent, avec status « error » en cas d'échec
+    const results = await res.json().catch(() => null)
+    if (!Array.isArray(results) || results.length === 0) throw new Error('Réponse inattendue de Decypharr à l\'ajout du torrent non mis en cache')
+    const failed = results.find((r: any) => r?.status === 'error')
+    if (failed) throw new Error(`Decypharr a refusé le torrent non mis en cache : ${failed.error || 'erreur inconnue'}`)
 }
 
 // ─── Liste des torrents ───────────────────────────────────────────────────────
@@ -233,6 +286,7 @@ const QB: TorrentClientDriver = {
             { key: 'savePath',   label: 'Dossier de téléchargement', type: 'text', placeholder: '/downloads/fankai',  required: false },
             { key: 'remotePath', label: 'Dossier vu par le client',  type: 'text', placeholder: '/downloads',         required: false },
             { key: 'localPath',  label: 'Dossier vu par FanKarr',    type: 'text', placeholder: '/mnt/nas/downloads', required: false },
+            { key: 'downloadUncached', label: 'Télécharger les torrents non mis en cache (Decypharr)', type: 'boolean', required: false },
             { key: 'ignoreCertificateErrors', label: 'Ignorer les erreurs de certificat SSL', type: 'boolean', required: false },
         ],
     },
@@ -327,6 +381,7 @@ const QB: TorrentClientDriver = {
             // .torrent récupéré par FanKarr : le client n'a pas forcément accès à Internet
             const isMagnet = url.startsWith('magnet:')
             let res: Response
+            let source: TorrentSource = { url }
 
             if (isMagnet) {
                 const params = new URLSearchParams()
@@ -342,14 +397,14 @@ const QB: TorrentClientDriver = {
                 const torrentRes = await fetch(url, { headers: { 'User-Agent': 'FanKarr/1.0' } })
                 if (!torrentRes.ok) throw new Error(`Impossible de télécharger le fichier .torrent (HTTP ${torrentRes.status}) : ${url}`)
                 const torrentBytes = await torrentRes.arrayBuffer()
+                source = { torrent: torrentBytes }
                 const form = new FormData()
                 if (config.category) form.append('category', String(config.category))
                 if (config.savePath)  form.append('savepath', String(config.savePath))
                 form.append('torrents', new Blob([torrentBytes], { type: 'application/x-bittorrent' }), 'torrent.torrent')
                 res = await clientFetch(config, `${config.url}/api/v2/torrents/add`, { method: 'POST', body: form, headers: authH })
             }
-            const text = await res.text()
-            if (!isQbAddSuccess(text)) throw new Error(`qBittorrent a refusé le torrent : ${text}`)
+            await checkAdded(config, res, source)
 
             if (hash) {
                 logger.info('qbittorrent', `Torrent ajouté, fichier n° ${options.file_index} sélectionné dès réception des métadonnées`)
@@ -389,8 +444,7 @@ const QB: TorrentClientDriver = {
             method: 'POST', body: params,
             headers: { ...authH, 'Content-Type': 'application/x-www-form-urlencoded' },
         })
-        const text = await res.text()
-        if (!isQbAddSuccess(text)) throw new Error(`qBittorrent a refusé le torrent : ${text}`)
+        await checkAdded(config, res, { url })
         logger.info('qbittorrent', `Torrent ajouté (catégorie : ${config.category ?? 'aucune'}${config.savePath ? `, dossier : ${config.savePath}` : ''})`)
     },
 
