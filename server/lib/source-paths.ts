@@ -1,6 +1,7 @@
 import fs   from 'fs'
 import path from 'path'
 import { isFileEntry, isSourceFile } from './symlinks.js'
+import { comparableName } from './media-paths.js'
 
 // Où trouver le fichier d'un épisode téléchargé : chaque client range les torrents à sa façon.
 
@@ -41,13 +42,13 @@ export function sourceCandidates(q: SourceQuery): string[] {
  * catalogue (client qui aplatit ou renomme les sous-dossiers). Profondeur limitée, casse ignorée.
  */
 export function findByName(dirs: string[], filename: string, maxDepth = 4): string | null {
-    const wanted = filename.toLowerCase()
+    const wanted = comparableName(filename).toLowerCase()
     const visit = (dir: string, depth: number): string | null => {
         let entries: fs.Dirent[]
         try { entries = fs.readdirSync(dir, { withFileTypes: true }) } catch { return null }
         for (const e of entries) {
             const full = path.join(dir, e.name)
-            if (e.name.toLowerCase() === wanted && isFileEntry(e, full)) return full
+            if (comparableName(e.name).toLowerCase() === wanted && isFileEntry(e, full)) return full
         }
         if (depth >= maxDepth) return null
         for (const e of entries) {

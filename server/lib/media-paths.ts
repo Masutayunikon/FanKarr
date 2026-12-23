@@ -68,6 +68,10 @@ export function isManagedSerieFolder(folder: string, layout: LibraryLayout): boo
 }
 
 /** Parcourt récursivement root en sautant les dossiers exclus et les fichiers cachés */
+// HFS+ (macOS) et certains partages renvoient les noms accentués décomposés (NFD), le catalogue est
+// composé (NFC). À n'utiliser que pour comparer : le chemin d'origine reste celui à ouvrir.
+export const comparableName = (name: string): string => name.normalize('NFC')
+
 export function walkLibrary(root: string, layout: LibraryLayout, onFile: (full: string, name: string) => void): void {
     const visit = (dir: string) => {
         let entries: fs.Dirent[]

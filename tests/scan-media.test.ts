@@ -50,4 +50,30 @@ describe('scanMediaPath', () => {
         expect(result.found).toBe(1)
         expect(read().abc['11'].dest_path).toBe(path.join(media, 'One Punch Man Henshū', 'Saison 1', 'OPM.S01E01.mkv'))
     })
+
+    // HFS+ renvoie « ū » en deux caractères (NFD) alors que le catalogue l'écrit en un seul (NFC)
+    it('reconnaît un nom accentué décomposé (NFD), sans doublon à l\'analyse suivante', async () => {
+        const accented = [{
+            id: 2, title: 'Vinland Saga Henshū',
+            seasons: [{ season_number: 1, episodes: [{
+                id: 21, episode_number: 1, formatted_name: 'Vinland Saga Henshū.S01E01.MULTI.1080p'.normalize('NFC'),
+                paths: [{ infohash: 'DEF', path: 'source.mkv' }],
+            }] }],
+        }]
+        const library = path.join(root, 'nfd')
+        const file    = path.join(library, 'Vinland', 'Vinland Saga Henshū.S01E01.MULTI.1080p.x264-FANKAI.mkv'.normalize('NFD'))
+        fs.mkdirSync(path.dirname(file), { recursive: true })
+        fs.writeFileSync(file, '')
+        fs.writeFileSync(organizedPath, '{}')
+
+        expect(await scanMediaPath(library, organizedPath, accented)).toMatchObject({ found: 1, added: 1 })
+        const saved = read()
+        expect(fs.existsSync(saved.def['21'].dest_path)).toBe(true)
+
+        // Entrée écrite par un import, donc en NFC : même fichier, pas un nouveau
+        saved.def['21'].dest_path = saved.def['21'].dest_path.normalize('NFC')
+        fs.writeFileSync(organizedPath, JSON.stringify(saved))
+        expect(await scanMediaPath(library, organizedPath, accented)).toMatchObject({ found: 1, added: 0 })
+        expect(Object.keys(read().def)).toEqual(['21'])
+    })
 })
