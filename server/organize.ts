@@ -6,7 +6,7 @@ import { logger } from './logger.js'
 import { readSettings } from './settings.js'
 import { readOrganized, writeOrganized, updateOrganized, retargetEntries, type Organized } from './lib/organized-store.js'
 import { loadTorrentSeries } from './lib/torrent-series.js'
-import { libraryLayout, isExcludedPath, walkLibrary } from './lib/media-paths.js'
+import { libraryLayout, isExcludedPath, walkLibrary, comparableName } from './lib/media-paths.js'
 import { existsOrLink } from './lib/symlinks.js'
 
 export let workerRunning = false
@@ -114,7 +114,7 @@ export async function scanMediaPath(
             for (const ep of season.episodes ?? []) {
 
                 const idx = (filename: string, hash: string, destFilename?: string) => {
-                    const base = filename.replace(/\.[^.]+$/, '')
+                    const base = comparableName(filename.replace(/\.[^.]+$/, ''))
                     if (!base) return
                     const existing = filenameIndex.get(base)
                     if (existing && existing.episodeId === ep.id) {
@@ -185,9 +185,10 @@ export async function scanMediaPath(
     for (const [hash, episodes] of Object.entries(organized)) {
         for (const [episodeId, entry] of Object.entries(episodes)) {
             if (!entry?.dest_path) continue
-            const keys = trackedByPath.get(entry.dest_path) ?? []
+            const destPath = comparableName(entry.dest_path)
+            const keys = trackedByPath.get(destPath) ?? []
             keys.push(`${hash}:${episodeId}`)
-            trackedByPath.set(entry.dest_path, keys)
+            trackedByPath.set(destPath, keys)
         }
     }
 
@@ -196,13 +197,13 @@ export async function scanMediaPath(
         result.found++
 
         // Fichier déjà suivi (sous n'importe quel hash) : ne pas créer d'entrée en double
-        const tracked = trackedByPath.get(full)
+        const tracked = trackedByPath.get(comparableName(full))
         if (tracked) {
             for (const key of tracked) presentFiles.add(key)
             return
         }
 
-        const nameWithoutExt = name.replace(/\.[^.]+$/, '')
+        const nameWithoutExt = comparableName(name.replace(/\.[^.]+$/, ''))
         let match = filenameIndex.get(nameWithoutExt)
 
         // À défaut, un nom de l'index qui préfixe le fichier (ex. "X.S01E01.MULTI.1080p" pour "X.S01E01.MULTI.1080p.x264-FANKAI")

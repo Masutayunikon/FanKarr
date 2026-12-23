@@ -13,7 +13,7 @@ import { GITLAB_API_NFO, GITLAB_RAW_NFO } from '../lib/nfo.js'
 import { dispatchRemove } from '../torrent-clients/index.js'
 import { readRequests, deleteRequest } from '../requests.js'
 import { readOrganized, writeOrganized, updateOrganized, retargetEntries, type Organized } from '../lib/organized-store.js'
-import { libraryLayout, isManagedSerieFolder, walkLibrary, type LibraryLayout } from '../lib/media-paths.js'
+import { libraryLayout, isManagedSerieFolder, walkLibrary, comparableName, type LibraryLayout } from '../lib/media-paths.js'
 import { linkIfSymlink } from '../lib/symlinks.js'
 
 const router = Router()
@@ -94,7 +94,8 @@ function serieFolders(sd: any, organized: Organized, layout: LibraryLayout, excl
 // Vidéos d'un dossier absentes de « tracked » (autre série, fichier ajouté à la main…)
 function foreignVideos(dir: string, layout: LibraryLayout, tracked: Set<string>): string[] {
     const foreign: string[] = []
-    walkLibrary(dir, layout, full => { if (VIDEO_RE.test(full) && !tracked.has(full)) foreign.push(full) })
+    const known = new Set([...tracked].map(comparableName))
+    walkLibrary(dir, layout, full => { if (VIDEO_RE.test(full) && !known.has(comparableName(full))) foreign.push(full) })
     return foreign
 }
 
