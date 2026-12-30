@@ -10,6 +10,7 @@ import { readAvailable, readInfohashMap, readSerieData } from '../lib/github-cac
 import { extractTorrentsFromSerieData, buildResolvedEpisodes } from '../lib/serie-helpers.js'
 import { recentOrganized } from '../lib/notifs.js'
 import { loadTorrentSeries } from '../lib/torrent-series.js'
+import { includeTorrent, isExcluded, loadExcluded } from '../lib/excluded-episodes.js'
 
 const router = Router()
 
@@ -24,6 +25,7 @@ router.post('/download', requireAdmin, async (req, res) => {
     const infohash  : string | null = req.body.infohash   ?? null
     const serie_id  : number | null = req.body.serie_id != null ? Number(req.body.serie_id) : null
     logger.info('api', `Téléchargement demandé via ${torrent_url ? '.torrent' : 'magnet'}${file_path ? ` (${file_path})` : ''}`)
+    await includeTorrent({ infohash, magnet, file_path }, readSerieData)
     const results = await dispatchDownload(url, { file_index, file_path, infohash, magnet, serie_id })
     res.status(results.every((r: any) => r.ok) ? 200 : 207).json({ results })
 })
@@ -49,6 +51,7 @@ router.get('/downloads', requireAdmin, async (_req, res) => {
         let organized: Record<string, Record<string, any>> = {}
         try { const p = path.join(DATA_DIR, 'organized.json'); if (fs.existsSync(p)) organized = JSON.parse(fs.readFileSync(p, 'utf-8')) } catch {}
         const torrentSeries = loadTorrentSeries()
+        const excludedMap   = loadExcluded()
         const enriched = await Promise.all(torrents.map(async (t: any) => {
             const orgFiles = organized[t.hash] ?? {}
             let totalFiles = 1
@@ -74,7 +77,9 @@ router.get('/downloads', requireAdmin, async (_req, res) => {
                 }
             } catch {}
             const doneFiles = Object.keys(orgFiles).length
-            const organizeState: 'none' | 'partial' | 'done' = doneFiles >= totalFiles ? 'done' : doneFiles > 0 ? 'partial' : 'none'
+            // Épisodes supprimés de la médiathèque : plus rien à importer pour eux
+            const excludedFiles = episodes.filter(e => !orgFiles[String(e.episode_id)] && serieId != null && isExcluded(serieId, e.season_number, e.episode_number, excludedMap)).length
+            const organizeState: 'none' | 'partial' | 'done' = doneFiles + excludedFiles >= totalFiles ? 'done' : doneFiles > 0 ? 'partial' : 'none'
             const notif    = recentOrganized.find(n => n.hash === t.hash)
             const imported = recentOrganized.find(n => n.hash === t.hash && n.done > 0)
             return { ...t, organizeState, organizeProgress: { done: doneFiles, total: totalFiles }, errorFiles: notif?.errorFiles ?? [], importedAt: imported?.at ?? null, serieId, serieName, episodes }

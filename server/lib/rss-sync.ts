@@ -8,6 +8,7 @@ import { readInfohashMap }                         from './github-cache.js'
 import { loadCatalogStatus }                       from './serie-helpers.js'
 import { dispatchDownload, dispatchList }          from '../torrent-clients/index.js'
 import { readSettings }                            from '../settings.js'
+import { loadExcluded, moveExclusions }            from './excluded-episodes.js'
 
 // ── Types ─────────────────────────────────────────────────────
 
@@ -78,6 +79,7 @@ export function reconcileSynced(catalog: any[]): SyncedSerie[] {
         if (matches.length === 1 && !map[matches[0].id]) {
             delete map[entry.serieId]
             map[matches[0].id] = { ...entry, serieId: matches[0].id, serieName: matches[0].title }
+            moveExclusions(entry.serieId, matches[0].id)
             logger.info('rss-sync', `Surveillance de « ${entry.serieName} » déplacée de la série ${entry.serieId} vers ${matches[0].id}`)
             changed = true
         } else {
@@ -187,6 +189,7 @@ export async function runRssSync(): Promise<{ sent: number; skipped: number; err
     logger.info('rss-sync', `Surveillance : vérification de ${ids.length} série(s)`)
 
     const organized  = readOrganized()
+    const excluded   = loadExcluded()
 
     const activeHashes = new Set<string>()
     try {
@@ -230,7 +233,9 @@ export async function runRssSync(): Promise<{ sent: number; skipped: number; err
             for (const { key } of episodes)
                 firstPub.set(key, Math.min(firstPub.get(key) ?? Infinity, Number.isNaN(time) ? -Infinity : time))
         }
-        const candidates = new Set([...firstPub].filter(([key, time]) => time > activatedAt.getTime() && !organizedKeys.has(key)).map(([key]) => key))
+        // Épisodes supprimés de la médiathèque : pas renvoyés au client
+        const excludedKeys = new Set(excluded[String(serieId)] ?? [])
+        const candidates = new Set([...firstPub].filter(([key, time]) => time > activatedAt.getTime() && !organizedKeys.has(key) && !excludedKeys.has(key)).map(([key]) => key))
 
         if (candidates.size === 0) {
             logger.info('rss-sync', `« ${title} » : aucun nouvel épisode depuis l'activation`)

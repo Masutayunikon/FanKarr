@@ -63,7 +63,8 @@ export function resolveRequestTorrents(serieData: any, seasons: number[], episod
     return toDownload
 }
 
-export function countRequestedEpisodes(serieData: any, seasons: number[], episodes: number[]): number {
+/** Clés saison:épisode visées par une demande ; sans saison ni épisode, toute la série */
+export function requestedEpisodeKeys(serieData: any, seasons: number[], episodes: number[]): Set<string> {
     const keys = new Set<string>()
     for (const season of serieData.seasons ?? []) {
         for (const ep of season.episodes ?? []) {
@@ -73,5 +74,9 @@ export function countRequestedEpisodes(serieData: any, seasons: number[], episod
             if (inScope) keys.add(`${season.season_number}:${ep.episode_number}`)
         }
     }
-    return keys.size
+    return keys
+}
+
+export function countRequestedEpisodes(serieData: any, seasons: number[], episodes: number[]): number {
+    return requestedEpisodeKeys(serieData, seasons, episodes).size
 }

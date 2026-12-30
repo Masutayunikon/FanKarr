@@ -8,7 +8,8 @@ import {
 } from '../requests.js'
 import { dispatchDownload } from '../torrent-clients/index.js'
 import { readSerieData }    from '../lib/github-cache.js'
-import { resolveRequestTorrents, countRequestedEpisodes } from '../lib/request-scope.js'
+import { resolveRequestTorrents, countRequestedEpisodes, requestedEpisodeKeys } from '../lib/request-scope.js'
+import { includeEpisodes, includeTorrent } from '../lib/excluded-episodes.js'
 import { readSettings }     from '../settings.js'
 import { logger }           from '../logger.js'
 
@@ -71,13 +72,13 @@ router.post('/requests', (req, res) => {
 
             if (torrentOverride?.torrent_url || torrentOverride?.magnet) {
                 const url = torrentOverride.torrent_url ?? torrentOverride.magnet
-                dispatchDownload(url, {
+                includeTorrent(torrentOverride, readSerieData).then(() => dispatchDownload(url, {
                     serie_id  : request.serieId,
                     infohash  : torrentOverride.infohash   ?? null,
                     magnet    : torrentOverride.magnet     ?? null,
                     file_index: torrentOverride.file_index ?? null,
                     file_path : torrentOverride.file_path  ?? null,
-                }).catch(err =>
+                })).catch(err =>
                     logger.warn('requests', `Échec du téléchargement automatique du torrent choisi pour « ${request.serieName} » : ${err instanceof Error ? err.message : err}`)
                 )
             } else {
@@ -125,6 +126,7 @@ export async function autoDownloadRequest(req: SerieRequest, override?: { season
     const episodes = override !== undefined ? override.episodes : mergedEpisodes(req)
 
     const toDownload = resolveRequestTorrents(serieData, seasons, episodes)
+    includeEpisodes(req.serieId, requestedEpisodeKeys(serieData, seasons, episodes))
 
     if (toDownload.length === 0) {
         logger.warn('requests', `Téléchargement automatique : aucun torrent trouvé pour « ${req.serieName} »`)

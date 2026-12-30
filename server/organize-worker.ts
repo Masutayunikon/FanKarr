@@ -8,6 +8,7 @@ import { getGitlabTitle, localizeNfoPath } from './gitlab-map.js'
 import { readOrganized } from './lib/organized-store.js'
 import { linkIfSymlink } from './lib/symlinks.js'
 import { findSourceFile } from './lib/source-paths.js'
+import { isExcluded, loadExcluded } from './lib/excluded-episodes.js'
 
 // ─── Journal ──────────────────────────────────────────────────
 function log(msg: string)   { parentPort?.postMessage({ type: 'log', level: 'info',  msg }) }
@@ -394,6 +395,10 @@ async function organizeTorrent(
         const dest    = path.join(destDir, destName)
 
         if (isOrganized(hash, ep.id)) return { ...result, total: 1, skipped: 1 }
+        if (isExcluded(serieData.id, season.season_number ?? 1, ep.episode_number)) {
+            debug(`Ignoré (supprimé de la médiathèque) : ${filename}`)
+            return { ...result, total: 1, skipped: 1 }
+        }
 
         if (completedFileNames !== null && !completedFileNames.has(filename.toLowerCase())) {
             warn(`Ignoré (téléchargement incomplet ou fichier non sélectionné) : ${filename}`)
@@ -450,6 +455,11 @@ async function organizeTorrent(
 
     for (const [filename, { season_number, episode_number, episode_id, nfo_filename, fullPath }] of fileMap) {
         if (isOrganized(hash, episode_id)) { result.skipped++; continue }
+        if (isExcluded(serieData.id, season_number, episode_number)) {
+            debug(`Ignoré (supprimé de la médiathèque) : ${filename}`)
+            result.skipped++
+            continue
+        }
 
         if (completedFileNames !== null && !completedFileNames.has(filename.toLowerCase())) {
             warn(`Ignoré (téléchargement incomplet ou fichier non sélectionné) : ${filename}`)
@@ -582,8 +592,9 @@ parentPort?.on('message', async (msg: any) => {
             const seasonFilter = torrent._season?.season_number
             const fileMap      = buildFileMap(serieData, effectiveHash, nfoSupport, seasonFilter)
             const orgHash      = organized[effectiveHash] ?? {}
+            const excluded     = loadExcluded()
             const allDone      = fileMap.size > 0
-                ? [...fileMap.values()].every(f => orgHash[String(f.episode_id)])
+                ? [...fileMap.values()].every(f => orgHash[String(f.episode_id)] || isExcluded(serieData.id, f.season_number, f.episode_number, excluded))
                 : Object.keys(orgHash).length > 0
 
             if (allDone) {
