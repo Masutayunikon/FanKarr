@@ -280,6 +280,7 @@
           <input type="checkbox" v-model="deleteFileOnUnimport" class="w-4 h-4 rounded" />
           <span class="text-body text-secondary">Supprimer le fichier du disque</span>
         </label>
+        <p v-if="deleteFileOnUnimport" class="text-meta text-muted">L'épisode ne reviendra pas automatiquement. Pour le récupérer, relancez son téléchargement ou importez-le à la main.</p>
         <div class="flex gap-2.5 justify-end">
           <button @click="unimportModal = false" class="btn-ghost">Annuler</button>
           <button @click="confirmUnimport" class="btn-danger">
@@ -301,6 +302,7 @@
           <input type="checkbox" v-model="deleteSeasonFiles" class="w-4 h-4 rounded" />
           <span class="text-body text-secondary">Supprimer les fichiers du disque</span>
         </label>
+        <p v-if="deleteSeasonFiles" class="text-meta text-muted">Les épisodes supprimés ne reviendront pas automatiquement. Pour les récupérer, relancez leur téléchargement ou importez-les à la main.</p>
         <div class="flex gap-2.5 justify-end">
           <button @click="unimportSeasonModal = false" class="btn-ghost">Annuler</button>
           <button @click="confirmUnimportSeason" class="btn-danger">

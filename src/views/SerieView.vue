@@ -196,6 +196,7 @@
             <input type="checkbox" v-model="deleteSerieFiles" class="w-4 h-4 rounded" />
             <span class="text-body text-secondary">Supprimer aussi les fichiers du disque</span>
           </label>
+          <p v-if="deleteSerieFiles" class="text-meta text-muted">Les épisodes supprimés ne reviendront pas automatiquement. Pour les récupérer, relancez leur téléchargement ou importez-les à la main.</p>
           <div class="flex items-center justify-end gap-2.5">
             <button @click="unimportSerieModal = false" class="btn-ghost">Annuler</button>
             <button @click="confirmUnimportSerie" class="btn-danger">
@@ -729,7 +730,9 @@ async function unimportSeason(season: any, deleteFile: boolean) {
   try {
     const res = await fetch(`/api/organized/${route.params.id}/seasons/${season.id}?deleteFile=${deleteFile}`, { method: 'DELETE', credentials: 'include' })
     if (!res.ok) { const d = await res.json(); toast(d.error ?? 'Impossible de retirer la saison', 'error'); return }
-    toast(deleteFile ? 'Saison retirée et fichiers supprimés' : 'Saison retirée de la médiathèque', 'success')
+    const { errors = [] } = await res.json()
+    if (errors.length) toast(`${plural(errors.length, 'fichier impossible', 'fichiers impossibles')} à supprimer (voir le journal)`, 'error')
+    else toast(deleteFile ? 'Saison retirée et fichiers supprimés' : 'Saison retirée de la médiathèque', 'success')
     for (const ep of season.episodes ?? []) clearEpDownloaded(ep)
     removeDownloaded(`season-${season.id}`)
     await fetchOrganized(); load()
@@ -740,7 +743,9 @@ async function unimportSerie(deleteFile: boolean) {
   try {
     const res = await fetch(`/api/organized/${route.params.id}?deleteFile=${deleteFile}`, { method: 'DELETE', credentials: 'include' })
     if (!res.ok) { const d = await res.json(); toast(d.error ?? 'Impossible de retirer la série', 'error'); return }
-    toast(deleteFile ? 'Série retirée et fichiers supprimés' : 'Série retirée de la médiathèque', 'success')
+    const { errors = [] } = await res.json()
+    if (errors.length) toast(`${plural(errors.length, 'fichier impossible', 'fichiers impossibles')} à supprimer (voir le journal)`, 'error')
+    else toast(deleteFile ? 'Série retirée et fichiers supprimés' : 'Série retirée de la médiathèque', 'success')
     downloaded.value = []
     await fetchOrganized(); load()
   } catch { toast('Impossible de contacter le serveur', 'error') }

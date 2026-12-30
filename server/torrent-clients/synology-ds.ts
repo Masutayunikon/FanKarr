@@ -371,6 +371,7 @@ const DS: TorrentClientDriver = {
         const res = await clientFetch(config, `${config.url}/webapi/DownloadStation/task.cgi?${params}`)
         if (!res.ok) throw new Error(`Échec de la suppression (HTTP ${res.status})`)
         logger.info('synology-ds', `Torrent ${found.id} supprimé`)
+        return { dataDeleted: false }   // l'API de Download Station ne supprime que la tâche
     },
 }
 

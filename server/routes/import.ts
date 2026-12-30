@@ -15,6 +15,8 @@ import { readRequests, deleteRequest } from '../requests.js'
 import { readOrganized, writeOrganized, updateOrganized, retargetEntries, type Organized } from '../lib/organized-store.js'
 import { libraryLayout, isManagedSerieFolder, walkLibrary, type LibraryLayout } from '../lib/media-paths.js'
 import { linkIfSymlink } from '../lib/symlinks.js'
+import { episodeKey, includeEpisodes } from '../lib/excluded-episodes.js'
+import { removeEntries } from '../lib/library.js'
 
 const router = Router()
 
@@ -231,6 +233,7 @@ router.post('/manual-import', requireAdmin, async (req, res) => {
             res.status(500).json({ error: err instanceof Error ? err.message : ORGANIZED_UNREADABLE }); return
         }
     }
+    includeEpisodes(serie_id, done.map(id => episodeIndex.get(Number(id))!).map(({ ep, season }) => episodeKey(season.season_number, ep.episode_number)))
 
     if (nfoSupport && done.length > 0) {
         const gitlabTitle = getGitlabTitle(serieTitle)
@@ -346,148 +349,95 @@ router.post('/rename-episode', requireAdmin, async (req, res) => {
     }
 })
 
-// ── Retrait d'une série ────────────────────────────────────────
+// ── Retrait de la médiathèque ──────────────────────────────────
+
+/** Retire une série du suivi, ou une seule de ses saisons ; deleteFile supprime aussi les fichiers. */
+export async function removeFromLibrary(sd: any, season: any | null, deleteFile: boolean) {
+    const label      = season ? `saison ${season.season_number} (série ${sd.id})` : `série ${sd.id}`
+    const seasons    = season ? [season] : (sd.seasons ?? [])
+    const episodeIds = new Set<string>(seasons.flatMap((s: any) => (s.episodes ?? []).map((ep: any) => String(ep.id))))
+
+    // Dossiers supprimés : uniquement des dossiers série gérés par FanKarr, jamais les téléchargements
+    const catalog = deleteFile && !season ? await loadCatalog().catch(() => []) : []
+    const layout  = libraryLayout(catalog)
+    const folders = deleteFile && !season
+        ? [...serieFolders(sd, readOrganized(), layout, otherSerieFolders(catalog, sd.id, layout.mediaPath)).keys()]
+        : []
+
+    const result = removeEntries(sd.id, episodeIds, deleteFile)
+    for (const folder of folders) removeSerieFolder(folder, layout)
+
+    if (!season) {
+        const completed = readRequests().filter(r => r.serieId === Number(sd.id) && r.status === 'completed')
+        for (const r of completed) { try { deleteRequest(r.id) } catch {} }
+        if (completed.length > 0) logger.info('api', `Retrait de la ${label} : ${completed.length} demande(s) « disponible » supprimée(s)`)
+    }
+    logger.info('api', `Retrait de la ${label} : ${result.removed} épisode(s) retiré(s)${result.errors.length ? `, ${result.errors.length} fichier(s) impossible(s) à supprimer` : ''}`)
+    return { ...result, episodeIds }
+}
+
+function removeSerieFolder(folder: string, layout: LibraryLayout): void {
+    if (!fs.existsSync(folder)) return
+    try {
+        // Il reste des vidéos non suivies (autre série, fichier ajouté à la main) : seuls les dossiers vides partent
+        const foreign = foreignVideos(folder, layout, new Set())
+        if (foreign.length > 0) {
+            removeEmptyDirs(folder)
+            logger.warn('api', `Dossier « ${folder} » conservé : il contient encore ${foreign.length} vidéo(s)`)
+            return
+        }
+        fs.rmSync(folder, { recursive: true, force: true })
+        logger.info('api', `Dossier de la série supprimé : ${folder}`)
+    } catch (err) {
+        logger.warn('api', `Impossible de supprimer le dossier de la série « ${folder} » : ${err instanceof Error ? err.message : err}`)
+    }
+}
+
+// Torrents vidés de leurs épisodes : retirés du client, données conservées
+function removeEmptyTorrents(hashes: string[]): void {
+    for (const hash of hashes)
+        dispatchRemove(hash, false).catch(err => logger.warn('api', `Impossible de retirer le torrent ${hash.slice(0, 8)}… du client : ${err instanceof Error ? err.message : err}`))
+}
+
 router.delete('/organized/:serieId', requireAdmin, async (req, res) => {
     const serieId    = String(req.params.serieId)
     const deleteFile = req.query.deleteFile === 'true'
     const sd = await resolveSerieData(Number(serieId), 'Retrait de la série')
     if (!sd) { res.status(404).json({ error: serieNotFound(serieId) }); return }
-    let organized: Organized
-    try { organized = readOrganized() }
-    catch (err) { res.status(500).json({ error: err instanceof Error ? err.message : ORGANIZED_UNREADABLE }); return }
-    const episodeIds = new Set<string>()
-    for (const season of sd.seasons ?? []) {
-        for (const ep of season.episodes ?? []) episodeIds.add(String(ep.id))
+    try {
+        const { removed, errors, emptyHashes } = await removeFromLibrary(sd, null, deleteFile)
+        if (deleteFile) removeEmptyTorrents(emptyHashes)
+        res.json({ ok: true, removed, errors })
+    } catch (err) {
+        res.status(500).json({ error: err instanceof Error ? err.message : UNEXPECTED_ERROR })
     }
-    let removed = 0
-    const errors: string[] = []
-    const emptyHashes: string[] = []
-    // Dossiers supprimés : uniquement des dossiers série gérés par FanKarr, jamais les téléchargements
-    const catalog = deleteFile ? await loadCatalog().catch(() => []) : []
-    const layout  = libraryLayout(catalog)
-    const folders = deleteFile ? [...serieFolders(sd, organized, layout, otherSerieFolders(catalog, sd.id, layout.mediaPath)).keys()] : []
-    for (const [hash, episodes] of Object.entries(organized)) {
-        for (const epId of Object.keys(episodes)) {
-            if (!episodeIds.has(epId)) continue
-            const entry = episodes[epId]
-            if (deleteFile && entry?.dest_path && fs.existsSync(entry.dest_path)) {
-                try { fs.unlinkSync(entry.dest_path) } catch { errors.push(entry.dest_path) }
-            }
-            delete organized[hash][epId]
-            removed++
-        }
-        if (Object.keys(organized[hash]).length === 0) { delete organized[hash]; emptyHashes.push(hash) }
-    }
-    writeOrganized(organized)
-    if (deleteFile) {
-        for (const hash of emptyHashes) {
-            if (hash === 'manual') continue
-            dispatchRemove(hash, false).catch(err => logger.warn('api', `Impossible de retirer le torrent ${hash.slice(0, 8)}… du client : ${err instanceof Error ? err.message : err}`))
-        }
-        for (const folder of folders) {
-            if (!fs.existsSync(folder)) continue
-            try {
-                // Il reste des vidéos non suivies (autre série, fichier ajouté à la main) : seuls les dossiers vides partent
-                const foreign = foreignVideos(folder, layout, new Set())
-                if (foreign.length > 0) {
-                    removeEmptyDirs(folder)
-                    logger.warn('api', `Dossier « ${folder} » conservé : ${foreign.length} vidéo(s) non suivie(s) pour cette série`)
-                    continue
-                }
-                fs.rmSync(folder, { recursive: true, force: true })
-                logger.info('api', `Dossier de la série supprimé : ${folder}`)
-            } catch (err) {
-                logger.warn('api', `Impossible de supprimer le dossier de la série « ${folder} » :${err instanceof Error ? err.message : err}`)
-            }
-        }
-    }
-    const completedRequests = readRequests().filter(r => r.serieId === Number(serieId) && r.status === 'completed')
-    for (const r of completedRequests) {
-        try { deleteRequest(r.id) } catch {}
-    }
-    if (completedRequests.length > 0)
-        logger.info('api', `Retrait de la série ${serieId} : ${completedRequests.length} demande(s) « disponible » supprimée(s)`)
-
-    logger.info('api', `Retrait de la série ${serieId} : ${removed} épisode(s) retiré(s)${deleteFile && emptyHashes.length ? `, ${emptyHashes.length} torrent(s) retiré(s) du client` : ''}`)
-    res.json({ ok: true, removed, errors })
 })
 
-// ── Retrait d'une saison ───────────────────────────────────────
 router.delete('/organized/:serieId/seasons/:seasonId', requireAdmin, async (req, res) => {
     const serieId    = String(req.params.serieId)
-    const seasonId   = Number(req.params.seasonId)
     const deleteFile = req.query.deleteFile === 'true'
     const sd = await resolveSerieData(Number(serieId), 'Retrait de la saison')
     if (!sd) { res.status(404).json({ error: serieNotFound(serieId) }); return }
-    let organized: Organized
-    try { organized = readOrganized() }
-    catch (err) { res.status(500).json({ error: err instanceof Error ? err.message : ORGANIZED_UNREADABLE }); return }
-    const season = sd.seasons?.find((s: any) => s.id === seasonId)
+    const season = sd.seasons?.find((s: any) => s.id === Number(req.params.seasonId))
     if (!season) { res.status(404).json({ error: 'Saison introuvable' }); return }
-    const episodeIds = new Set<string>(season.episodes?.map((e: any) => String(e.id)) ?? [])
-    let removed = 0
-    const errors: string[] = []
-    const emptyHashes: string[] = []
-    for (const [hash, episodes] of Object.entries(organized)) {
-        for (const epId of Object.keys(episodes)) {
-            if (!episodeIds.has(epId)) continue
-            const entry = episodes[epId]
-            if (deleteFile && entry?.dest_path && fs.existsSync(entry.dest_path)) {
-                try { fs.unlinkSync(entry.dest_path) } catch { errors.push(entry.dest_path) }
-            }
-            delete organized[hash][epId]
-            removed++
-        }
-        if (Object.keys(organized[hash]).length === 0) { delete organized[hash]; emptyHashes.push(hash) }
+    try {
+        const { removed, errors, emptyHashes } = await removeFromLibrary(sd, season, deleteFile)
+        if (deleteFile) removeEmptyTorrents(emptyHashes)
+        res.json({ ok: true, removed, errors })
+    } catch (err) {
+        res.status(500).json({ error: err instanceof Error ? err.message : UNEXPECTED_ERROR })
     }
-    writeOrganized(organized)
-    if (deleteFile) {
-        for (const hash of emptyHashes) {
-            if (hash === 'manual') continue
-            dispatchRemove(hash, false).catch(err => logger.warn('api', `Impossible de retirer le torrent ${hash.slice(0, 8)}… du client : ${err instanceof Error ? err.message : err}`))
-        }
-    }
-    logger.info('api', `Retrait de la saison ${seasonId} (série ${serieId}) : ${removed} épisode(s) retiré(s)${deleteFile && emptyHashes.length ? `, ${emptyHashes.length} torrent(s) retiré(s) du client` : ''}`)
-    res.json({ ok: true, removed, errors })
 })
 
-// ── Retrait d'un épisode ───────────────────────────────────────
 router.delete('/organized/:serieId/:episodeId', requireAdmin, async (req, res) => {
     const episodeId  = String(req.params.episodeId)
     const deleteFile = req.query.deleteFile === 'true'
-    let organized: Organized
-    try { organized = readOrganized() }
-    catch (err) { res.status(500).json({ error: err instanceof Error ? err.message : ORGANIZED_UNREADABLE }); return }
-    const found: { hash: string; entry: any }[] = []
-    for (const [hash, episodes] of Object.entries(organized)) {
-        if (episodes[episodeId]) found.push({ hash, entry: episodes[episodeId] })
-    }
-    if (found.length === 0) { res.status(404).json({ error: 'Épisode non importé' }); return }
     try {
-        const deletedPaths = new Set<string>()
-        if (deleteFile) {
-            for (const { entry } of found) {
-                const p = entry?.dest_path
-                if (!p || deletedPaths.has(p) || !fs.existsSync(p)) continue
-                fs.unlinkSync(p)
-                deletedPaths.add(p)
-                logger.info('api', `Retrait et suppression du fichier « ${p} »`)
-            }
-        }
-        const emptyHashes: string[] = []
-        for (const { hash } of found) {
-            delete organized[hash][episodeId]
-            if (Object.keys(organized[hash]).length === 0) { delete organized[hash]; emptyHashes.push(hash) }
-        }
-        writeOrganized(organized)
-        if (deleteFile) {
-            for (const hash of emptyHashes) {
-                if (hash === 'manual') continue
-                dispatchRemove(hash, false).catch(err => logger.warn('api', `Impossible de retirer le torrent ${hash.slice(0, 8)}… du client : ${err instanceof Error ? err.message : err}`))
-            }
-        }
-        const removedTorrents = deleteFile ? emptyHashes.filter(h => h !== 'manual') : []
-        logger.info('api', `Retrait de l'épisode ${episodeId}${removedTorrents.length ? `, ${removedTorrents.length} torrent(s) retiré(s) du client` : ''}`)
+        const { removed, errors, emptyHashes } = removeEntries(String(req.params.serieId), new Set([episodeId]), deleteFile)
+        if (errors.length > 0) { res.status(500).json({ error: `Impossible de supprimer « ${path.basename(errors[0])} » (voir le journal)` }); return }
+        if (removed === 0) { res.status(404).json({ error: 'Épisode non importé' }); return }
+        if (deleteFile) removeEmptyTorrents(emptyHashes)
+        logger.info('api', `Retrait de l'épisode ${episodeId}${deleteFile ? ' et suppression de son fichier' : ''}`)
         res.json({ ok: true })
     } catch (err) {
         const msg = err instanceof Error ? err.message : UNEXPECTED_ERROR

@@ -213,6 +213,7 @@ const rdDriver: TorrentClientDriver = {
         if (!target) throw new Error(`Torrent ${hash.slice(0, 8)}… introuvable sur Real-Debrid`)
         await rdFetch(config, 'DELETE', `/torrents/delete/${target.id}`)
         logger.info('real-debrid', `Torrent ${hash.slice(0, 8)}… supprimé de Real-Debrid`)
+        return { dataDeleted: false }   // retiré du compte, rien n'est effacé sur le disque
     },
 
     async getFiles(config, hash) {

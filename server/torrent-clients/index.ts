@@ -76,7 +76,8 @@ export interface TorrentClientDriver {
     add         : (config: ClientConfig, url: string, options?: DownloadOptions) => Promise<void>
     /** managed : hashes envoyés par FanKarr, à garder même si le client n'a pas pu les étiqueter */
     list        : (config: ClientConfig, category?: string, managed?: Set<string> | null) => Promise<TorrentInfo[]>
-    remove      : (config: ClientConfig, hash: string, deleteFiles?: boolean) => Promise<void>
+    /** Renvoie { dataDeleted: false } si deleteFiles était demandé mais que les données restent sur le disque */
+    remove      : (config: ClientConfig, hash: string, deleteFiles?: boolean) => Promise<void | { dataDeleted: boolean }>
     getFiles   ?: (config: ClientConfig, hash: string) => Promise<TorrentFileProgress[]>
 }
 
@@ -343,15 +344,18 @@ export async function dispatchDownload(url: string, options?: DownloadOptions): 
 
 // ─── Suppression ──────────────────────────────────────────────────────────────
 
-export async function dispatchRemove(hash: string, deleteFiles = false): Promise<{ ok: boolean; error?: string }> {
+export async function dispatchRemove(hash: string, deleteFiles = false): Promise<{ ok: boolean; dataDeleted?: boolean; error?: string }> {
     const clients = loadClients()
     let found = false
+    let dataDeleted = false
     for (const client of clients) {
         const driver = getDriver(client.type)
         if (!driver) continue
         try {
-            await driver.remove(client.config, hash, deleteFiles)
-            logger.info('torrent-clients', `Torrent ${hash.slice(0, 8)}… supprimé de « ${client.name} »${deleteFiles ? ' (avec fichiers)' : ''}`)
+            const result  = await driver.remove(client.config, hash, deleteFiles)
+            const deleted = deleteFiles && result?.dataDeleted !== false
+            if (deleted) dataDeleted = true
+            logger.info('torrent-clients', `Torrent ${hash.slice(0, 8)}… supprimé de « ${client.name} »${deleted ? ' (avec fichiers)' : deleteFiles ? ' (fichiers conservés par ce client)' : ''}`)
             untrackManagedHash(client.uuid, hash)
             found = true
         } catch (err) {
@@ -359,7 +363,7 @@ export async function dispatchRemove(hash: string, deleteFiles = false): Promise
             logger.warn('torrent-clients', `Impossible de supprimer le torrent de « ${client.name} » : ${msg}`)
         }
     }
-    return found ? { ok: true } : { ok: false, error: 'Torrent introuvable dans les clients torrent' }
+    return found ? { ok: true, dataDeleted } : { ok: false, error: 'Torrent introuvable dans les clients torrent' }
 }
 
 // Titre normalisé vers infohash, pour retrouver les torrents Synology

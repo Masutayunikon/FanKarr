@@ -8,9 +8,11 @@ import { readOrganized, writeOrganized, updateOrganized, retargetEntries, type O
 import { loadTorrentSeries } from './lib/torrent-series.js'
 import { libraryLayout, isExcludedPath, walkLibrary } from './lib/media-paths.js'
 import { existsOrLink } from './lib/symlinks.js'
+import { liftedExclusions } from './lib/excluded-episodes.js'
 
 export let workerRunning = false
 const _prevStates = new Map<string, string>()
+let _prevLifted = 0
 
 function resolveWorkerPath(): string {
     if (typeof (globalThis as any).Bun !== 'undefined') {
@@ -344,7 +346,11 @@ export async function autoOrganizeAll(
         t.state === 'seeding' && !organized[t.hash?.toLowerCase()]
     )
 
-    if (!isFirstRun && newlySeeding.length === 0 && !hasUnorganized) return
+    // Épisode redemandé après sa suppression : son torrent est peut-être déjà terminé dans le client
+    const lifted = liftedExclusions() !== _prevLifted
+    _prevLifted  = liftedExclusions()
+
+    if (!isFirstRun && newlySeeding.length === 0 && !hasUnorganized && !lifted) return
     if (seedingCount === 0) return
 
     if (newlySeeding.length > 0 && !isFirstRun) {
