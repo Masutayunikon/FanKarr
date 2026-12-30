@@ -352,7 +352,7 @@ router.post('/rename-episode', requireAdmin, async (req, res) => {
 // ── Retrait de la médiathèque ──────────────────────────────────
 
 /** Retire une série du suivi, ou une seule de ses saisons ; deleteFile supprime aussi les fichiers. */
-async function removeFromLibrary(sd: any, season: any | null, deleteFile: boolean) {
+export async function removeFromLibrary(sd: any, season: any | null, deleteFile: boolean) {
     const label      = season ? `saison ${season.season_number} (série ${sd.id})` : `série ${sd.id}`
     const seasons    = season ? [season] : (sd.seasons ?? [])
     const episodeIds = new Set<string>(seasons.flatMap((s: any) => (s.episodes ?? []).map((ep: any) => String(ep.id))))
@@ -373,7 +373,7 @@ async function removeFromLibrary(sd: any, season: any | null, deleteFile: boolea
         if (completed.length > 0) logger.info('api', `Retrait de la ${label} : ${completed.length} demande(s) « disponible » supprimée(s)`)
     }
     logger.info('api', `Retrait de la ${label} : ${result.removed} épisode(s) retiré(s)${result.errors.length ? `, ${result.errors.length} fichier(s) impossible(s) à supprimer` : ''}`)
-    return result
+    return { ...result, episodeIds }
 }
 
 function removeSerieFolder(folder: string, layout: LibraryLayout): void {

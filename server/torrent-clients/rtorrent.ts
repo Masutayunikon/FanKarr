@@ -463,7 +463,7 @@ const RT: TorrentClientDriver = {
         const root  = local(directory)
         if (!path.isAbsolute(root) || path.dirname(root) === root) {
             logger.warn('rtorrent', `Torrent ${hash.slice(0, 8)}… supprimé, fichiers conservés : dossier « ${directory} » inattendu`)
-            return
+            return { dataDeleted: false }
         }
 
         let deleted = 0
@@ -489,6 +489,7 @@ const RT: TorrentClientDriver = {
         }
 
         logger.info('rtorrent', `Torrent ${hash.slice(0, 8)}… supprimé avec ${deleted} fichier(s) dans « ${root} »`)
+        return { dataDeleted: deleted > 0 }
     },
 }
 

@@ -314,6 +314,12 @@ FanKarr expose une API publique, sous `/api/v1`, utilisée par le plugin Jellyfi
 | `GET` | `/api/v1/series/:id` | Détail d'une série : saisons et épisodes |
 | `POST` | `/api/v1/requests` | Crée une demande ou complète la demande en cours |
 | `GET` | `/api/v1/requests` | Demandes de l'utilisateur du jeton |
+| `GET` | `/api/v1/library` | Séries qui ont des épisodes importés, avec leur taille (admin) |
+| `GET` | `/api/v1/library/:serieId` | Épisodes importés d'une série : chemin, taille, torrent (admin) |
+| `DELETE` | `/api/v1/library/:serieId` | Retire une série de la médiathèque (admin) |
+| `DELETE` | `/api/v1/library/:serieId/seasons/:seasonNumber` | Retire une saison de la médiathèque (admin) |
+
+Les routes `/library` exigent le jeton d'un **administrateur**. Ce jeton permet de supprimer des fichiers : gardez-le secret, et régénérez-le depuis votre profil en cas de doute.
 
 ### Connexion avec Jellyfin
 
@@ -396,6 +402,30 @@ Content-Type: application/json
 - `episodes` : identifiants d'épisodes (`episode.id`). Prioritaires sur `seasons` s'ils sont renseignés.
 - Si une demande est déjà en cours pour cette série, les saisons et épisodes sont **fusionnés**.
 - Si l'approbation automatique est activée pour l'utilisateur, la demande est approuvée et le torrent envoyé au client.
+
+### Supprimer des épisodes importés
+
+```http
+DELETE /api/v1/library/42/seasons/1?deleteFile=true&deleteTorrentData=true
+Authorization: Bearer <jeton d'un administrateur>
+```
+
+```json
+{
+  "ok": true,
+  "removed": 12,
+  "errors": [],
+  "torrents": [
+    { "hash": "...", "name": "...", "removed": true, "data_deleted": true, "reason": null }
+  ]
+}
+```
+
+- La saison est désignée par son numéro (`season_number`), `0` pour les épisodes spéciaux.
+- Sans option, les épisodes sont seulement retirés du suivi : la prochaine analyse de la médiathèque les retrouvera.
+- `deleteFile=true` supprime les fichiers de la médiathèque et retire du client les torrents dont il ne reste aucun épisode importé. Les épisodes supprimés ne sont plus importés ni téléchargés automatiquement, jusqu'à un nouveau téléchargement, une demande ou un import manuel.
+- `deleteTorrentData=true` (avec `deleteFile=true`) efface aussi les données de ces torrents, pour libérer la place en mode hardlink ou copie. Un torrent est conservé en entier s'il contient encore un épisode importé, s'il n'est pas terminé, ou si un épisode téléchargé attend son import : `reason` l'indique. Synology Download Station et Real-Debrid n'effacent pas les données sur le disque.
+- `errors` liste les fichiers impossibles à supprimer (`ok` vaut alors `false`). Ils restent suivis, et le même appel peut être relancé.
 
 ---
 

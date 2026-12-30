@@ -6,7 +6,10 @@ import { upsertRequest, approveRequest, getRequestsForUser } from '../requests.j
 import { autoDownloadRequest } from './requests.js'
 import { readSettings }        from '../settings.js'
 import { readAvailable }         from '../lib/github-cache.js'
-import { fankaiGet, normalizeSerie, normalizeSeason, normalizeEpisode } from '../lib/serie-helpers.js'
+import { fankaiGet, normalizeSerie, normalizeSeason, normalizeEpisode, loadCatalog, loadCatalogStatus, resolveSerieData } from '../lib/serie-helpers.js'
+import { librarySeasons, removeTorrents, removeTorrentsWithData } from '../lib/library.js'
+import { readOrganized }       from '../lib/organized-store.js'
+import { removeFromLibrary }   from './import.js'
 import { logger }                from '../logger.js'
 import type { Request, Response, NextFunction } from 'express'
 
@@ -25,6 +28,16 @@ function requireApiToken(req: Request, res: Response, next: NextFunction): void 
     }
     req.user = user
     next()
+}
+
+function requireAdminToken(req: Request, res: Response, next: NextFunction): void {
+    requireApiToken(req, res, () => {
+        if (req.user?.role !== 'admin') {
+            logger.warn('public-api', `Accès admin refusé pour « ${req.user?.username} » (${req.method} ${req.path})`)
+            res.status(403).json({ error: 'Jeton d\'un administrateur requis' }); return
+        }
+        next()
+    })
 }
 
 // ── POST /api/v1/auth/jellyfin ────────────────────────────────
@@ -196,5 +209,67 @@ router.post('/v1/requests', requireApiToken, (req, res) => {
 router.get('/v1/requests', requireApiToken, (req, res) => {
     res.json(getRequestsForUser(req.user!.id))
 })
+
+// ── Médiathèque (jeton d'un administrateur) ───────────────────
+
+const errorText = (err: unknown) => err instanceof Error ? err.message : 'Erreur inattendue, consultez les journaux'
+
+// GET /api/v1/library : séries qui ont des épisodes importés
+router.get('/v1/library', requireAdminToken, async (_req, res) => {
+    try {
+        const catalog   = await loadCatalog()
+        const organized = readOrganized()
+        const series    = await Promise.all(catalog.map(async sd => {
+            const { size, seasons } = await librarySeasons(sd, organized)
+            return { id: sd.id, title: sd.title ?? sd.show_title ?? null, episodes: seasons.reduce((n, s) => n + s.episodes.length, 0), size }
+        }))
+        res.json(series.filter(s => s.episodes > 0))
+    } catch (err) {
+        res.status(500).json({ error: errorText(err) })
+    }
+})
+
+// GET /api/v1/library/:serieId : épisodes importés d'une série
+router.get('/v1/library/:serieId', requireAdminToken, async (req, res) => {
+    try {
+        const sd = await resolveSerieData(Number(req.params.serieId))
+        if (!sd) { res.status(404).json({ error: 'Série introuvable' }); return }
+        res.json({ id: sd.id, title: sd.title ?? sd.show_title ?? null, ...await librarySeasons(sd, readOrganized()) })
+    } catch (err) {
+        res.status(500).json({ error: errorText(err) })
+    }
+})
+
+// DELETE /api/v1/library/:serieId[/seasons/:seasonNumber]?deleteFile=true&deleteTorrentData=true
+async function deleteFromLibrary(req: Request, res: Response): Promise<void> {
+    const deleteFile        = req.query.deleteFile === 'true'
+    const deleteTorrentData = req.query.deleteTorrentData === 'true'
+    if (deleteTorrentData && !deleteFile) { res.status(400).json({ error: 'deleteTorrentData exige deleteFile=true' }); return }
+    try {
+        const sd = await resolveSerieData(Number(req.params.serieId), 'Retrait via l\'API')
+        if (!sd) { res.status(404).json({ error: 'Série introuvable' }); return }
+        const seasonNumber = req.params.seasonNumber
+        const season       = seasonNumber === undefined ? null : sd.seasons?.find((s: any) => s.season_number === Number(seasonNumber))
+        if (season === undefined) { res.status(404).json({ error: 'Saison introuvable' }); return }
+
+        // Vérifié avant toute suppression : sans catalogue complet, impossible de savoir ce qu'un torrent contient
+        const catalog = deleteTorrentData ? await loadCatalogStatus() : null
+        if (catalog && !catalog.complete) {
+            res.status(503).json({ error: 'Catalogue incomplet (scraper GitHub ou API Fankai injoignable), rien n\'a été supprimé. Réessayez plus tard.' }); return
+        }
+
+        logger.info('public-api', `Retrait demandé par « ${req.user!.username} » : série ${sd.id}${season ? `, saison ${season.season_number}` : ''}${deleteTorrentData ? ' (avec les données des torrents)' : deleteFile ? ' (avec les fichiers)' : ''}`)
+        const { removed, errors, emptyHashes, episodeIds } = await removeFromLibrary(sd, season, deleteFile)
+        const torrents = catalog    ? await removeTorrentsWithData(episodeIds, emptyHashes, catalog.series)
+                       : deleteFile ? await removeTorrents(emptyHashes)
+                       : []
+        res.json({ ok: errors.length === 0, removed, errors, torrents })
+    } catch (err) {
+        logger.error('public-api', `Échec du retrait : ${errorText(err)}`)
+        res.status(500).json({ error: errorText(err) })
+    }
+}
+router.delete('/v1/library/:serieId', requireAdminToken, deleteFromLibrary)
+router.delete('/v1/library/:serieId/seasons/:seasonNumber', requireAdminToken, deleteFromLibrary)
 
 export default router
